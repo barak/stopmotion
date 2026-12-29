@@ -1,27 +1,12 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "framebar.h"
 
 #include "framepreferencesmenu.h"
 #include "framethumbview.h"
-#include "logger.h"
+#include "stopmotion_debug.h"
 #include "scenethumbview.h"
 #include "thumbview.h"
 #include "src/domain/domainfacade.h"
@@ -44,7 +29,7 @@
 
 static QImage tryReadImage(const char *filename) {
     if (!filename) {
-        qWarning() << "Couldn't read image: Invalid file name";
+        qCWarning(STOPMOTION_LOG) << "Couldn't read image: Invalid file name";
         return QImage();
     }
 
@@ -55,7 +40,7 @@ static QImage tryReadImage(const char *filename) {
 
     if (imageReader.error() != QImageReader::UnsupportedFormatError
         && imageReader.error() != QImageReader::InvalidDataError) {
-        qWarning() << "Couldn't read image:" << imageReader.errorString();
+        qCWarning(STOPMOTION_LOG) << "Couldn't read image:" << imageReader.errorString();
         return image;
     }
 
@@ -64,20 +49,20 @@ static QImage tryReadImage(const char *filename) {
     // Loop through all the supported formats and see if we can find a match.
     const QList<QByteArray> supportedImageFormats = QImageReader::supportedImageFormats();
     for (int i = 0; i < supportedImageFormats.size(); ++i) {
-        QImageReader anotherImageReader(filename);
+        QImageReader anotherImageReader(QString::fromLocal8Bit(filename));
         anotherImageReader.setFormat(supportedImageFormats.at(i));
         const QImage anotherImage = anotherImageReader.read();
         if (!anotherImage.isNull())
             return anotherImage;
     }
 
-    qWarning() << "Couldn't read image:" << imageReader.errorString();
+    qCWarning(STOPMOTION_LOG) << "Couldn't read image:" << imageReader.errorString();
     return image;
 }
 
 FrameBar::FrameBar(QWidget *parent)
 		: QScrollArea(parent) {
-	preferencesMenu = 0;
+	preferencesMenu = nullptr;
 	activeFrame = -1;
 	activeScene = -1;
 	activeSceneSize = 0;
@@ -100,7 +85,7 @@ FrameBar::FrameBar(QWidget *parent)
 	maxScrollAreaY = this->y() + FRAME_HEIGHT - 20;
 
 	scrollTimer = new QTimer(this);
-	connect(scrollTimer, SIGNAL(timeout()), this, SLOT(scroll()));
+	connect(scrollTimer, &QTimer::timeout, this, &FrameBar::scroll);
 	scrollBar = horizontalScrollBar();
 
 	mainWidget = new QWidget;
@@ -118,7 +103,7 @@ FrameBar::FrameBar(QWidget *parent)
 	setBackgroundRole(QPalette::Dark);
 	setAcceptDrops(true);
 
-	Logger::get().logDebug("FrameBar is attached to the model");
+	qCDebug(STOPMOTION_LOG, "FrameBar is attached to the model");
 	DomainFacade::getFacade()->attach(this);
 }
 
@@ -127,9 +112,9 @@ FrameBar::~FrameBar() {
 
 void FrameBar::updateAdd(int scene, int index, int numFrames) {
 	if (scene == activeScene) {
-		Logger::get().logDebug("Adding in framebar");
+		qCDebug(STOPMOTION_LOG, "Adding in framebar");
 		addFrames(index, numFrames);
-		emit modelSizeChanged(DomainFacade::getFacade()->getModelSize());
+		Q_EMIT modelSizeChanged(DomainFacade::getFacade()->getModelSize());
 	}
 	updateNewActiveFrame(scene, index + numFrames - 1);
 	setSelection(index);
@@ -138,9 +123,9 @@ void FrameBar::updateAdd(int scene, int index, int numFrames) {
 
 void FrameBar::updateRemove(int scene, int fromFrame, int toFrame) {
 	if (scene == activeScene) {
-		Logger::get().logDebug("Receiving notification about the removal of a frame in the model");
+		qCDebug(STOPMOTION_LOG, "Receiving notification about the removal of a frame in the model");
 		removeFrames(fromFrame, toFrame);
-		emit modelSizeChanged(DomainFacade::getFacade()->getModelSize());
+		Q_EMIT modelSizeChanged(DomainFacade::getFacade()->getModelSize());
 	}
 	updateNewActiveFrame(scene, fromFrame - 1);
 }
@@ -150,20 +135,20 @@ void FrameBar::updateMove(int fromScene, int fromFrame, int count,
 	if (toScene == activeScene) {
 		if (fromScene == activeScene) {
 			changeSelectionHighlight(fromFrame + count - 1, fromFrame);
-			Logger::get().logDebug("Moving in framebar");
+			qCDebug(STOPMOTION_LOG, "Moving in framebar");
 			moveFrames(fromFrame, fromFrame + count - 1, toFrame);
 			if (fromFrame < toFrame)
 				toFrame -= count;
 		} else {
 			changeSelectionHighlight(-1, -1);
-			Logger::get().logDebug("Moving to framebar");
+			qCDebug(STOPMOTION_LOG, "Moving to framebar");
 			addFrames(toFrame, count);
 		}
 	} else {
-		Logger::get().logDebug("Moving to a different scene");
+		qCDebug(STOPMOTION_LOG, "Moving to a different scene");
 		setActiveScene(toScene);
 	}
-	Logger::get().logDebug("Setting new active frame in FrameBar");
+	qCDebug(STOPMOTION_LOG, "Setting new active frame in FrameBar");
 	setActiveFrameAndSelection(toFrame + count - 1, toFrame);
 	doScroll();
 	doActiveFrameNotifications();
@@ -194,8 +179,8 @@ void FrameBar::fixPreferencesMenu() {
 void FrameBar::doActiveFrameNotifications() {
 	fixPreferencesMenu();
 	// For writing the frame number in the frame number display
-	emit newActiveFrame( QString(tr("Frame number: ")) + QString("%1").arg(activeFrame + 1) );
-	emit newActiveFrame(activeScene, activeFrame);
+	Q_EMIT newActiveFrameText( QString(tr("Frame number: ")) + QStringLiteral("%1").arg(activeFrame + 1) );
+	Q_EMIT newActiveFrame(activeScene, activeFrame);
 }
 
 void FrameBar::updateNewActiveScene(int sceneNumber) {
@@ -223,7 +208,7 @@ void FrameBar::updateClear() {
 	clear();
 	activeFrame = -1;
 	activeScene = -1;
-	emit newActiveFrame(activeScene, activeFrame);
+	Q_EMIT newActiveFrame(activeScene, activeFrame);
 }
 
 
@@ -267,7 +252,7 @@ void FrameBar::fixSize() {
 
 void FrameBar::resync() {
 	clear();
-	DomainFacade* facade = DomainFacade::getFacade();
+	const DomainFacade* facade = DomainFacade::getFacade();
 	int sceneCount = facade->getNumberOfScenes();
 	int scene = 0 <= activeScene && activeScene < sceneCount?
 			activeScene : -1;
@@ -275,7 +260,7 @@ void FrameBar::resync() {
 	int sceneSize = 0 <= scene? facade->getSceneSize(scene) : 0;
 
 	std::vector<ThumbView*>::size_type thumbCount = sceneCount + sceneSize;
-	thumbViews.insert(thumbViews.begin(), thumbCount, 0);
+	thumbViews.insert(thumbViews.begin(), thumbCount, nullptr);
 	activeScene = scene;
 	activeSceneSize = sceneSize;
 	if (scene != activeScene || scene < 0 || sceneSize <= activeFrame) {
@@ -288,7 +273,7 @@ void FrameBar::resync() {
 	for (int i = 0; i != activeSceneSize; ++i) {
 		getFrameThumb(i, true);
 	}
-	emit newActiveFrame(activeScene, activeFrame);
+	Q_EMIT newActiveFrame(activeScene, activeFrame);
 	fixSize();
 }
 
@@ -300,7 +285,7 @@ void FrameBar::insertFrames(int index, int numFrames) {
 	std::vector<ThumbView*>::iterator pos = thumbViews.begin()
 			+ (index + activeScene + 1);
 	thumbViews.insert(pos,
-			static_cast<std::vector<ThumbView*>::size_type>(numFrames), 0);
+			static_cast<std::vector<ThumbView*>::size_type>(numFrames), nullptr);
 	activeSceneSize += numFrames;
 	// fix all frames after the insertion point
 	for (int i = index; i != activeSceneSize; ++i) {
@@ -315,7 +300,7 @@ void FrameBar::insertFrames(int index, int numFrames) {
 void FrameBar::addFrames(int index, int numFrames) {
 	//TODO as we're no longer allowing cancelling during this operation, we
 	// should implement caching and lazy loading so that this isn't a problem.
-	Logger::get().logDebug("Adding frames in framebar");
+	qCDebug(STOPMOTION_LOG, "Adding frames in framebar");
 	if (activeSceneSize < index) {
 		resync();
 		return;
@@ -330,7 +315,7 @@ void FrameBar::deleteFrames(int fromFrame, int frameCount) {
 	std::vector<ThumbView*>::iterator end = start + frameCount;
 	for (std::vector<ThumbView*>::iterator i = start; i != end; ++i) {
 		(*i)->delRef();
-		(*i) = 0;
+		(*i) = nullptr;
 	}
 	thumbViews.erase(start, end);
 	activeSceneSize -= frameCount;
@@ -423,7 +408,7 @@ void FrameBar::doScroll() {
 
 void FrameBar::setActiveFrame(int frameNumber) {
 	selecting = false;
-	Logger::get().logDebug("Setting new active frame %d in FrameBar", activeFrame);
+	qCDebug(STOPMOTION_LOG, "Setting new active frame %d in FrameBar", activeFrame);
 	setActiveFrameAndSelection(frameNumber, frameNumber);
 	// If there is a frame to set as active
 	if (frameNumber >= 0) {
@@ -432,8 +417,8 @@ void FrameBar::setActiveFrame(int frameNumber) {
 }
 
 
-void FrameBar::setSelecting(bool selecting) {
-	this->selecting = selecting;
+void FrameBar::setSelecting(bool on) {
+	selecting = on;
 }
 
 
@@ -509,22 +494,23 @@ void FrameBar::setActiveFrameAndSelection(int af, int sf) {
 	}
 	if (af != activeFrame || sf != selectionFrame) {
 		changeSelectionHighlight(af, sf);
-		Logger::get().logDebug("Setting new active frame %d and scene %d in FrameBar",
+		qCDebug(STOPMOTION_LOG, "Setting new active frame %d and scene %d in FrameBar",
 				activeFrame, activeScene);
 	}
-	emit newActiveFrame(activeScene, activeFrame);
+	Q_EMIT newActiveFrame(activeScene, activeFrame);
 }
 
 void FrameBar::setSelection(int sf) {
-	setActiveFrameAndSelection(sf, selectionFrame);
+	// without an anchor, the selection starts at the new frame
+	setActiveFrameAndSelection(sf, selectionFrame < 0? sf : selectionFrame);
 }
 
 int FrameBar::getSelectionAnchor() const {
 	return selectionFrame;
 }
 
-void FrameBar::setPreferencesMenu(FramePreferencesMenu* preferencesMenu) {
-	this->preferencesMenu = preferencesMenu;
+void FrameBar::setPreferencesMenu(FramePreferencesMenu* menu) {
+	preferencesMenu = menu;
 }
 
 void FrameBar::showPreferencesMenu() {
@@ -538,10 +524,10 @@ void FrameBar::updateNewScene(int index) {
 }
 
 void FrameBar::newScene(int index) {
-	Logger::get().logDebug("Adding new scene thumb to framebar");
+	qCDebug(STOPMOTION_LOG, "Adding new scene thumb to framebar");
 
 	int thumbIndex = index <= activeScene? index : index + activeSceneSize;
-	thumbViews.insert(thumbViews.begin() + thumbIndex, 0);
+	thumbViews.insert(thumbViews.begin() + thumbIndex, nullptr);
 	if (index <= activeScene) {
 		++activeScene;
 		for (int i = 0; i != activeSceneSize; ++i) {
@@ -554,7 +540,7 @@ void FrameBar::newScene(int index) {
 		getSceneThumb(i, true);
 	}
 	fixSize();
-	emit modelSizeChanged(DomainFacade::getFacade()->getModelSize());
+	Q_EMIT modelSizeChanged(DomainFacade::getFacade()->getModelSize());
 }
 
 void FrameBar::updateRemoveScene(int sceneNumber) {
@@ -567,7 +553,7 @@ void FrameBar::removeScene(int sceneNumber) {
 	if (sceneNumber == activeScene)
 		closeActiveScene();
 	std::vector<ThumbView*>::size_type delThumb = sceneNumber <= activeScene?
-			sceneNumber + 1 : sceneNumber + activeSceneSize + 1;
+			sceneNumber : sceneNumber + activeSceneSize;
 
 	if (sceneNumber < activeScene)
 		--activeScene;
@@ -580,8 +566,9 @@ void FrameBar::removeScene(int sceneNumber) {
 	thumbViews[delThumb]->delRef();
 	thumbViews.erase(thumbViews.begin() + delThumb);
 
+	// renumber the following scenes
 	int sceneCount = sceneThumbCount();
-	for (int i = sceneNumber + 1; i < sceneCount; ++i) {
+	for (int i = sceneNumber; i < sceneCount; ++i) {
 		getSceneThumb(i, true);
 	}
 }
@@ -637,13 +624,14 @@ void FrameBar::setActiveScene(int sceneNumber) {
 	if (sceneNumber == activeScene)
 		return;
 	closeActiveScene();
-	DomainFacade* anim = DomainFacade::getFacade();
+	const DomainFacade* anim = DomainFacade::getFacade();
 	if (anim->getNumberOfScenes() <= sceneNumber) {
 		return;
 	}
 	if (sceneNumber < 0) {
 		activeScene = -1;
 		activeSceneSize = 0;
+		return;
 	}
 
 	activeScene = sceneNumber;
@@ -656,12 +644,12 @@ void FrameBar::setActiveScene(int sceneNumber) {
 	insertFrames(0, count);
 	fixSize();
 
-	Logger::get().logDebug("Setting new active scene %d in FrameBar", activeScene);
+	qCDebug(STOPMOTION_LOG, "Setting new active scene %d in FrameBar", activeScene);
 
-	emit newActiveFrame(activeScene, activeFrame);
+	Q_EMIT newActiveFrame(activeScene, activeFrame);
 
 	doScroll();
-	emit newMaximumValue(DomainFacade::getFacade()->getSceneSize(activeScene));
+	Q_EMIT newMaximumValue(DomainFacade::getFacade()->getSceneSize(activeScene));
 }
 
 
@@ -670,8 +658,8 @@ int FrameBar::getMovingScene() const {
 }
 
 
-void FrameBar::setMovingScene(int movingScene) {
-	this->movingScene = movingScene;
+void FrameBar::setMovingScene(int scene) {
+	movingScene = scene;
 }
 
 
@@ -756,16 +744,12 @@ void FrameBar::scroll() {
 	}
 }
 
-int FrameBar::getFrameWidth() const {
+int FrameBar::getFrameWidth() {
 	return FRAME_WIDTH;
 }
 
-int FrameBar::getFrameHeight() const {
+int FrameBar::getFrameHeight() {
 	return FRAME_HEIGHT;
-}
-
-int FrameBar::getSpace() const {
-	return SPACE;
 }
 
 int FrameBar::getActiveFrame() const {
@@ -791,7 +775,7 @@ ThumbView* FrameBar::getFrameThumb(int index, bool fix) {
 	ThumbView* thumb = thumbViews[thumbIndex];
 	DomainFacade* facade = DomainFacade::getFacade();
 	if (!thumb) {
-		thumb = new FrameThumbView(this, 0, index);
+		thumb = new FrameThumbView(this, nullptr, index);
 		thumb->setMinimumSize(FRAME_WIDTH, FRAME_HEIGHT);
 		thumb->setMaximumSize(FRAME_WIDTH, FRAME_HEIGHT);
 		thumb->setScaledContents(true);
@@ -820,7 +804,7 @@ ThumbView* FrameBar::getSceneThumb(int index, bool fix) {
 	int thumbIndex = index <= activeScene? index : index + activeSceneSize;
 	ThumbView* thumb = thumbViews[thumbIndex];
 	if (!thumb) {
-		thumb = new SceneThumbView(this, 0, index, "scene");
+		thumb = new SceneThumbView(this, nullptr, index, "scene");
 		thumb->setMinimumSize(FRAME_WIDTH, FRAME_HEIGHT);
 		thumb->setMaximumSize(FRAME_WIDTH, FRAME_HEIGHT);
 		thumb->setScaledContents(true);
@@ -904,7 +888,7 @@ void FrameBar::selectNextScene() {
 	doScroll();
 }
 
-void FrameBar::setSelection(int scene, int selectionFrame, int activeFrame) {
+void FrameBar::setSelection(int scene, int selection, int active) {
 	setActiveScene(scene);
-	setActiveFrameAndSelection(activeFrame, selectionFrame);
+	setActiveFrameAndSelection(active, selection);
 }

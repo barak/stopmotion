@@ -1,26 +1,11 @@
-/***************************************************************************
- *   Copyright (C) 2005-2014 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2014 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "framethumbview.h"
 
 #include "framebar.h"
-#include "logger.h"
+#include "stopmotion_debug.h"
 #include "thumbdragger.h"
 #include "thumbview.h"
 #include "filenamesfromurlsiterator.h"
@@ -44,8 +29,8 @@ class QWidget;
 
 FrameThumbView::FrameThumbView(FrameBar *frameBar, QWidget *parent, int number,
 		const char *name)
-		: ThumbView(frameBar, parent, number, name) {
-	stringNumber = QString("%1").arg(number + 1);
+		: ThumbView(frameBar, parent, number, name),
+		  stringNumber(QStringLiteral("%1").arg(number + 1)) {
 	textWidth = 5 + stringNumber.length() * 8;
 	selected = false;
 	hasSounds = false;
@@ -80,15 +65,15 @@ void FrameThumbView::mousePressEvent( QMouseEvent * e ) {
 
 
 void FrameThumbView::mouseReleaseEvent( QMouseEvent * e ) {
-	Logger::get().logDebug("Releasing mouse button inside thumbview");
+	qCDebug(STOPMOTION_LOG, "Releasing mouse button inside thumbview");
 	if (e->button() == Qt::LeftButton) {
 		if ( !getFrameBar()->isSelecting() ) {
 			int selectionFrame = getFrameBar()->getSelectionAnchor();
-			int activeScene = getFrameBar()->getActiveScene();
 			int activeFrame = getFrameBar()->getActiveFrame();
 			int highend = (selectionFrame > activeFrame ) ? selectionFrame : activeFrame;
 			int lowend = (selectionFrame < activeFrame ) ? selectionFrame : activeFrame;
-			if (getNumber() <= highend || getNumber() >= lowend) {
+			if (lowend <= getNumber() && getNumber() <= highend) {
+				int activeScene = getFrameBar()->getActiveScene();
 				getFrameBar()->updateNewActiveFrame(activeScene, getNumber());
 			}
 		}
@@ -112,8 +97,8 @@ void FrameThumbView::mouseDoubleClickEvent( QMouseEvent * ) {
 }
 
 
-void FrameThumbView::paintEvent (QPaintEvent * paintEvent) {
-	QLabel::paintEvent(paintEvent);
+void FrameThumbView::paintEvent (QPaintEvent * event) {
+	QLabel::paintEvent(event);
 	QPainter painter( this );
 	
 	if (selected) {
@@ -148,7 +133,7 @@ void FrameThumbView::startDrag() {
 	for (int i = lowend; i <= highend; ++i) {
 		const char* imagePath = facade->getImagePath(activeScene, i);
 		if (imagePath)
-			urls.append(QUrl::fromLocalFile(imagePath));
+			urls.append(QUrl::fromLocalFile(QString::fromLocal8Bit(imagePath)));
 	}
 
 	QDrag *drag = new ThumbDragger(this);
@@ -156,28 +141,28 @@ void FrameThumbView::startDrag() {
 
 	mimeData->setUrls(urls);
 	drag->setMimeData(mimeData);
-	drag->setPixmap(pixmap(Qt::ReturnByValue));
+	drag->setPixmap(pixmap());
 	drag->exec(Qt::MoveAction);
 }
 
 
-void FrameThumbView::setHasSounds( bool hasSounds ) {
-	this->hasSounds = hasSounds;
+void FrameThumbView::setHasSounds( bool sounds ) {
+	hasSounds = sounds;
 	update();
 }
 
 
 void FrameThumbView::setNumber( int number ) {
 	ThumbView::setNumber(number);
-	stringNumber = QString("%1").arg(number + 1);
+	stringNumber = QStringLiteral("%1").arg(number + 1);
 	textWidth = 5 + stringNumber.length() * 8;
 	update();
 }
 
 
-void FrameThumbView::setSelected(bool selected) {
-	this->selected = selected;
-	if (selected) {
+void FrameThumbView::setSelected(bool on) {
+	selected = on;
+	if (on) {
 		setFrameStyle(QFrame::StyledPanel | QFrame::Sunken);
 		setLineWidth(5);
 		setMidLineWidth(6);
@@ -195,15 +180,15 @@ void FrameThumbView::setSelected(bool selected) {
 void FrameThumbView::contentsDropped(QDropEvent * event) {
 	DomainFacade* facade = DomainFacade::getFacade();
 	int activeScene = getFrameBar()->getActiveScene();
-	if (event->source() == 0) {
-		Logger::get().logDebug("Adding picture(s)");
+	if (event->source() == nullptr) {
+		qCDebug(STOPMOTION_LOG, "Adding picture(s)");
 		if ( event->mimeData()->hasUrls() ) {
 			QList<QUrl> urls = event->mimeData()->urls();
 			FileNamesFromUrlsIterator fNames(urls.begin(), urls.end());
 			DomainFacade::getFacade()->addFrames(activeScene, getNumber(), fNames);
 		}
 	} else if (getFrameBar()->getMovingScene() == -1) {
-		Logger::get().logDebug("Moving picture");
+		qCDebug(STOPMOTION_LOG, "Moving picture");
 		int selectionFrame = getFrameBar()->getSelectionAnchor();
 		int activeFrame = getFrameBar()->getActiveFrame();
 		int highend = (selectionFrame > activeFrame)?

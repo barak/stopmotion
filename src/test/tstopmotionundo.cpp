@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2013-2014 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013-2014 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "tstopmotionundo.h"
 
@@ -28,6 +13,7 @@
 #include "src/domain/undo/addallcommands.h"
 #include "src/domain/undo/executor.h"
 #include "src/domain/animation/animation.h"
+#include "src/domain/animation/scene.h"
 #include "src/domain/animation/scenevector.h"
 #include "src/domain/animation/workspacefile.h"
 #include "src/domain/filenamevisitor.h"
@@ -41,8 +27,8 @@
 #include <algorithm>
 #include <vector>
 #include <string>
-#include <stdio.h>
-#include <string.h>
+#include <cstdio>
+#include <cstring>
 #include <unistd.h>
 
 class UiException;
@@ -58,6 +44,8 @@ void getHashes(std::vector<Hash>& out, const char* filenameTemplate) {
 		out.resize(i + 1);
 		Hash h;
 		FILE* f = fopen(filename, "r");
+		if (!f)
+			QFAIL("Failed to open a hash resource");
 		h.add(f);
 		fclose(f);
 		out[i] = h;
@@ -66,38 +54,36 @@ void getHashes(std::vector<Hash>& out, const char* filenameTemplate) {
 
 class MockFrontend : public Frontend {
 public:
-	~MockFrontend() {
+	~MockFrontend() override {
 	}
-	int run(int, char **) {
+	int run(int, char **) override {
 		return 0;
 	}
-	void showProgress(ProgressMessage, int) {
+	void showProgress(ProgressMessage, int) override {
 	}
-	void hideProgress() {
+	void hideProgress() override {
 	}
-	void updateProgress(int) {
+	void updateProgress(int) override {
 	}
-	bool isOperationAborted() {
+	bool isOperationAborted() override {
 		return false;
 	}
-	void processEvents() {
+	void processEvents() override {
 	}
-	void reportError(const char *, int) {
-	}
-	bool askQuestion(Question) {
+	bool askQuestion(Question) override {
 		return true;
 	}
-	int runExternalCommand(const char *) {
+	int runExternalCommand(const char *) override {
 		return 0;
 	}
-	void reportWarning(const char *) {
+	void reportWarning(const char *) override {
 	}
-	void handleException(UiException&) {
+	void handleException(UiException&) override {
 	}
 };
 
-TestStopmotionUndo::TestStopmotionUndo() : anim(0), mockFrontend(0),
-		sv(0), ex(0), mfs(0), animTester(0) {
+TestStopmotionUndo::TestStopmotionUndo() : anim(nullptr), mockFrontend(nullptr),
+		sv(nullptr), ex(nullptr), mfs(nullptr), animTester(nullptr) {
 	sv = new SceneVector();
 	ex = makeAnimationCommandExecutor(*sv);
 	mfs = new RealOggEmptyJpg();
@@ -106,74 +92,65 @@ TestStopmotionUndo::TestStopmotionUndo() : anim(0), mockFrontend(0),
 	loadOomTestUtil();
 }
 
-TestStopmotionUndo::~TestStopmotionUndo() {
-	wrapFileSystem(0);
-	delete mockFrontend;
-	delete testEnvFs;
-	delete mfs;
-	delete ex;
-	delete sv;
-}
-
 class SceneVectorTestHelper : public ModelTestHelper {
 	SceneVector& sv;
 	class HashingFileNameVisitor : public FileNameVisitor {
 		Hash h;
 	public:
-		HashingFileNameVisitor(SceneVector& sv) {
+		explicit HashingFileNameVisitor(const SceneVector& sv) {
 			sv.accept(*this);
 		}
 		Hash get() const {
 			return h;
 		}
-		void visitImage(const char* s) {
+		void visitImage(const char* s) override {
 			h.add("");
 			h.add(s);
 		}
-		void visitSound(const char* s) {
+		void visitSound(const char* s) override {
 			h.add(s);
 		}
-		void reportNewScene() {
+		void reportNewScene() override {
 			h.add("");
 		}
 	};
 	class DumpingFileNameVisitor : public FileNameVisitor {
 		StringWriter dump;
 	public:
-		DumpingFileNameVisitor(SceneVector& sv) {
+		explicit DumpingFileNameVisitor(const SceneVector& sv) {
 			sv.accept(*this);
 		}
 		const char* get() const {
 			return dump.result();
 		}
-		void visitImage(const char* s) {
+		void visitImage(const char* s) override {
 			dump.writeIdentifier("frame:");
 			dump.writeChar('\n');
 			dump.writeString(s);
 			dump.writeChar('\n');
 		}
-		void visitSound(const char* s) {
+		void visitSound(const char* s) override {
 			dump.writeString(s);
 			dump.writeChar('\n');
 		}
-		void reportNewScene() {
+		void reportNewScene() override {
 			dump.writeIdentifier("scene:");
 			dump.writeChar('\n');
 		}
 	};
 public:
-	SceneVectorTestHelper(SceneVector& s) : sv(s) {
+	explicit SceneVectorTestHelper(SceneVector& s) : sv(s) {
 	}
-	~SceneVectorTestHelper() {
+	~SceneVectorTestHelper() override {
 	}
-	void resetModel(Executor&) {
+	void resetModel(Executor&) override {
 		sv.clear();
 	}
-	Hash hashModel(const Executor&) {
+	Hash hashModel(const Executor&) override {
 		HashingFileNameVisitor v(sv);
 		return v.get();
 	}
-	void dumpModel(std::string& out, const Executor&) {
+	void dumpModel(std::string& out, const Executor&) override {
 		DumpingFileNameVisitor v(sv);
 		out = v.get();
 	}
@@ -181,11 +158,11 @@ public:
 
 void TestStopmotionUndo::stopmotionCommandsInvertCorrectly() {
 	SceneVectorTestHelper helper(*sv);
-	wrapFileSystem(0);
+	wrapFileSystem(nullptr);
 	wrapFileSystem(testEnvFs);
 	wrapFileSystem(mfs);
 	testUndo(*ex, helper);
-	wrapFileSystem(0);
+	wrapFileSystem(nullptr);
 }
 
 class AnimTester {
@@ -228,13 +205,15 @@ class AnimTester {
 	void testSound(int n) {
 		const char* path = anim->getSoundPath(scene, frame, sound - 1);
 		FILE* fh = fopen(path, "r");
+		if (!fh)
+			QFAIL("Failed to open a sound file");
 		Hash h;
 		h.add(fh);
 		fclose(fh);
 		QCOMPARE(soundHashes[n], h);
 	}
 public:
-	AnimTester(const Animation* a) : anim(a), scene(0),
+	explicit AnimTester(const Animation* a) : anim(a), scene(0),
 			frame(0), sound(0), soundCount(0), seenFrame(false) {
 		getHashes(imageHashes, "resources/frame?.jpg");
 		getHashes(soundHashes, "resources/sound?.ogg");
@@ -275,25 +254,36 @@ public:
 	}
 };
 
+TestStopmotionUndo::~TestStopmotionUndo() {
+	delete animTester;
+	delete anim;
+	wrapFileSystem(nullptr);
+	delete mockFrontend;
+	delete testEnvFs;
+	delete mfs;
+	delete ex;
+	delete sv;
+}
+
 class StringContainer : public StringIterator {
-	typedef std::vector<const char*> vect_t;
+	using vect_t = std::vector<const char*>;
 	vect_t v;
 	vect_t::size_type i;
 public:
 	StringContainer() : i(0) {
 	}
-	~StringContainer() {
+	~StringContainer() override {
 	}
-	int count() {
+	int count() override {
 		return static_cast<int>(v.size()) - i;
 	}
-	bool atEnd() const {
+	bool atEnd() const override {
 		return v.size() == i;
 	}
-	const char* get() const {
+	const char* get() const override {
 		return v[i];
 	}
-	void next() {
+	void next() override {
 		++i;
 	}
 	void add(const char* s) {
@@ -302,13 +292,13 @@ public:
 };
 
 void TestStopmotionUndo::setUpAnim() {
-	wrapFileSystem(0);
+	wrapFileSystem(nullptr);
 	wrapFileSystem(testEnvFs);
 	WorkspaceFile::clear();
 	delete anim;
-	anim = 0;
+	anim = nullptr;
 	delete animTester;
-	animTester = 0;
+	animTester = nullptr;
 	anim = new Animation();
 	anim->registerFrontend(mockFrontend);
 	animTester = new AnimTester(anim);
@@ -388,7 +378,7 @@ void TestStopmotionUndo::setSoundName() {
 	setUpAnim();
 	anim->setSoundName(2, 0, 0, "tommy");
 	animTester->test("0,1;2;3/0,4/1");
-	QCOMPARE(anim->getSoundName(2, 0, 0), "tommy");
+	QCOMPARE(QByteArray(anim->getSoundName(2, 0, 0)), QByteArrayLiteral("tommy"));
 }
 
 void TestStopmotionUndo::newScene() {
@@ -409,4 +399,22 @@ void TestStopmotionUndo::moveScene() {
 	setUpAnim();
 	anim->moveScene(2, 0);
 	animTester->test("3/0,4/1;0,1;2");
+}
+
+void TestStopmotionUndo::moveFramesChecksItsArguments() {
+	sv->clear();
+	sv->addScene(0);
+	QVERIFY_THROWS_EXCEPTION(FrameOutOfRangeException, sv->moveFrames(0, 0, -1, 0, 0));
+	QVERIFY_THROWS_EXCEPTION(FrameOutOfRangeException, sv->moveFrames(0, -1, 0, 0, 0));
+	QVERIFY_THROWS_EXCEPTION(FrameOutOfRangeException, sv->moveFrames(0, 0, 0, 0, -1));
+	sv->clear();
+}
+
+void TestStopmotionUndo::executesWithoutLogger() {
+	sv->clear();
+	ex->setCommandLogger(nullptr);
+	ex->execute(Commands::addScene, 0);
+	QCOMPARE(sv->sceneCount(), 1);
+	ex->clearHistory();
+	sv->clear();
 }

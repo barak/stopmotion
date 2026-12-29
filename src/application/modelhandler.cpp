@@ -1,36 +1,21 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "modelhandler.h"
 
-#include "logger.h"
+#include "stopmotion_debug.h"
 #include "src/presentation/frontends/qtfrontend/mainwindowgui.h"
 #include "src/presentation/frontends/qtfrontend/framebar/framebar.h"
 #include "src/domain/domainfacade.h"
 #include "src/technical/stringiterator.h"
 #include "src/technical/util.h"
 
-#include <stddef.h>
+#include <cstddef>
 #include <string>
 #include <QChar>
 #include <QFileDialog>
-#include <QMessageBox>
+#include <KMessageBox>
 #include <QMimeData>
 #include <QProcess>
 #include <QPushButton>
@@ -42,8 +27,8 @@ ModelHandler::ModelHandler ( QObject *parent, QStatusBar *sb, FrameBar *frameBar
 		QString* lastVisitedDir, const char *name )
 		: QObject(parent), frameBar(frameBar), statusBar(sb),
 		lastVisitedDir(lastVisitedDir) {
-	fileDialog = NULL;
-	removeFramesButton = NULL;
+	fileDialog = nullptr;
+	removeFramesButton = nullptr;
 	setObjectName(name);
 }
 
@@ -52,42 +37,43 @@ ModelHandler::~ModelHandler() {
 }
 
 
-void ModelHandler::setRemoveFramesButton(QPushButton* removeFramesButton) {
-	this->removeFramesButton = removeFramesButton;
+void ModelHandler::setRemoveFramesButton(QPushButton* button) {
+	removeFramesButton = button;
 }
 
 
 void ModelHandler::chooseFrame() {
-	fileDialog = new QFileDialog((MainWindowGUI*)parent(),
+	delete fileDialog;
+	fileDialog = new QFileDialog(static_cast<MainWindowGUI*>(parent()),
 			tr("Choose frames to add"), *lastVisitedDir);
 	QStringList filters;
-	filters << "Images (*.png *.jpg *.jpeg  *.gif *.PNG *.JPG *.JPEG *.GIF)"
-			<< "Joint Photographic Ex. Gr. (*.jpg *.jpeg *.JPG *.JPEG)"
-			<< "Portable Network Graphics (*.png *.PNG)"
-			<< "GIMP native (*.xcf *.XCF)"
-			<< "Tagged Image File Format (*.tif *.TIF)"
-			<< "Windows Bitmap (*.bmp *.BMP)"
-			<< "TrueVision Targa (*.tga *.TGA)"
-			<< "Portable Anymap (*.pnm *.PNM)"
-			<< "X11 Pixmap (*.xpm *.XPM)"
-			<< "ZSoft IBM PC Paintbrush (*.pcx *.PCX)"
-			<< "CompuServe Graph. Interch. Format (*.gif *.GIF)"
-			<< "Interleaved Bitmap (*.lbm *.iff *.LBM *.IFF)"
-			<< "All files (*)";
+	filters << QStringLiteral("Images (*.png *.jpg *.jpeg  *.gif *.PNG *.JPG *.JPEG *.GIF)")
+			<< QStringLiteral("Joint Photographic Ex. Gr. (*.jpg *.jpeg *.JPG *.JPEG)")
+			<< QStringLiteral("Portable Network Graphics (*.png *.PNG)")
+			<< QStringLiteral("GIMP native (*.xcf *.XCF)")
+			<< QStringLiteral("Tagged Image File Format (*.tif *.TIF)")
+			<< QStringLiteral("Windows Bitmap (*.bmp *.BMP)")
+			<< QStringLiteral("TrueVision Targa (*.tga *.TGA)")
+			<< QStringLiteral("Portable Anymap (*.pnm *.PNM)")
+			<< QStringLiteral("X11 Pixmap (*.xpm *.XPM)")
+			<< QStringLiteral("ZSoft IBM PC Paintbrush (*.pcx *.PCX)")
+			<< QStringLiteral("CompuServe Graph. Interch. Format (*.gif *.GIF)")
+			<< QStringLiteral("Interleaved Bitmap (*.lbm *.iff *.LBM *.IFF)")
+			<< QStringLiteral("All files (*)");
 	fileDialog->setNameFilters(filters);
 	fileDialog->setAcceptMode(QFileDialog::AcceptOpen);
 	fileDialog->setFileMode(QFileDialog::ExistingFiles);
 
 	//PicturePreview* p = new PicturePreview(fileDialog);
 
-	QObject::connect( fileDialog, SIGNAL(filesSelected (const QStringList &)),
-			this, SLOT(addFrames(const QStringList &)) );
+	QObject::connect( fileDialog, &QFileDialog::filesSelected,
+			this, &ModelHandler::addFrames );
 
 	fileDialog->show();
 }
 
 
-class StringListIterator : public StringIterator {
+class StringListIterator final : public StringIterator {
 	QStringList::ConstIterator b;
 	QStringList::ConstIterator e;
 	std::string buffer;
@@ -95,7 +81,6 @@ class StringListIterator : public StringIterator {
 	void set() {
 		if (!atEnd()) {
 			buffer = b->toStdString();
-			buffer.c_str();
 		}
 	}
 
@@ -104,22 +89,22 @@ public:
 			QStringList::ConstIterator end) : b(begin), e(end) {
 		set();
 	}
-	~StringListIterator() {
+	~StringListIterator() override {
 	}
-	int count() {
+	int count() override {
 		int c = 0;
 		for (QStringList::ConstIterator i(b); i != e; ++i) {
 			++c;
 		}
 		return c;
 	}
-	bool atEnd() const {
+	bool atEnd() const override {
 		return b == e;
 	}
-	const char* get() const {
-		return &buffer[0];
+	const char* get() const override {
+		return buffer.c_str();
 	}
-	void next() {
+	void next() override {
 		++b;
 		set();
 	}
@@ -127,11 +112,11 @@ public:
 
 
 void ModelHandler::addFrames(const QStringList & fileNames) {
-	Logger::get().logDebug("addFrames in modelhandler");
+	qCDebug(STOPMOTION_LOG, "addFrames in modelhandler");
 
 	// the fileDialog pointer is NULL when adding of frames is
 	// done by drag 'n drop
-	if ( fileDialog != NULL ) {
+	if ( fileDialog != nullptr ) {
 		fileDialog->hide();
 		*lastVisitedDir = fileDialog->directory().path();
 	}
@@ -150,13 +135,13 @@ void ModelHandler::addFrames(const QStringList & fileNames) {
 		if (frame < 0)
 			frame = 0;
 		facade->addFrames(scene, frame, fNames);
-		emit modelChanged();
+		Q_EMIT modelChanged();
 	}
 }
 
 
 void ModelHandler::addFrame( const QString &fileName ) {
-	if (fileDialog != NULL) {
+	if (fileDialog != nullptr) {
 		fileDialog->hide();
 		*lastVisitedDir = fileDialog->directory().path();
 	}
@@ -200,7 +185,7 @@ void ModelHandler::newScene() {
 			DomainFacade::getFacade()->newScene(activeScene+1);
 		}
 	}
-	emit modelChanged();
+	Q_EMIT modelChanged();
 }
 
 
@@ -217,8 +202,8 @@ void ModelHandler::removeScene() {
 int ModelHandler::editCurrentFrame() {
 	std::string gimpCommand;
 	if (!Util::checkCommand(&gimpCommand, "gimp")) {
-		QMessageBox::warning(static_cast<MainWindowGUI *>(parent()), tr("Warning"),
-			tr("You do not have Gimp installed on your system"));
+		KMessageBox::error(static_cast<MainWindowGUI *>(parent()),
+			tr("You do not have Gimp installed on your system"), tr("Warning"));
 		return 1;
 	}
 
@@ -227,8 +212,8 @@ int ModelHandler::editCurrentFrame() {
 	int activeFrame = frameBar->getActiveFrame();
 
 	if (activeScene < 0 || activeFrame < 0) {
-		QMessageBox::warning(static_cast<MainWindowGUI *>(parent()), tr("Warning"),
-			tr("There is no active frame to open"));
+		KMessageBox::error(static_cast<MainWindowGUI *>(parent()),
+			tr("There is no active frame to open"), tr("Warning"));
 		return 1;
 	}
 	DomainFacade* facade = DomainFacade::getFacade();
@@ -243,8 +228,8 @@ int ModelHandler::editCurrentFrame() {
 
 	QProcess process;
 	if (!process.startDetached(QLatin1String(gimpCommand.c_str()), argList)) {
-		QMessageBox::warning(static_cast<MainWindowGUI *>(parent()), tr("Warning"),
-			tr("Failed to start Gimp!"));
+		KMessageBox::error(static_cast<MainWindowGUI *>(parent()),
+			tr("Failed to start Gimp!"), tr("Warning"));
 		return 1;
 	}
 

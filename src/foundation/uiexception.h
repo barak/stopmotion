@@ -1,27 +1,13 @@
-/***************************************************************************
- *   Copyright (C) 2017 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #ifndef UIEXCEPTION_H_
 #define UIEXCEPTION_H_
 
 #include <exception>
+#include <string>
 
 /**
  * Exception requiring an error message to be displayed to the user.
@@ -62,8 +48,8 @@ public:
 	UiException(Warning, const char* param);
 	explicit UiException(Error);
 	UiException(Error, const char* param);
-	~UiException() throw();
-    const char* what() const throw();
+	~UiException() noexcept override;
+    const char* what() const noexcept override;
 	/**
 	 * Returns the warning code, or @c IsError if it is an error.
 	 */
@@ -80,8 +66,9 @@ private:
 	void setStringParam(const char*);
 	Error err;
 	Warning warn;
-	mutable const char* stringParam;
-	mutable const char* out;
+	bool hasStringParam;
+	std::string stringParam;
+	mutable std::string out;
 };
 
 #endif

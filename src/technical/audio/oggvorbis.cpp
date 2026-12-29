@@ -1,27 +1,13 @@
-/***************************************************************************
- *   Copyright (C) 2005-2008 by Bjoern Erik Nilsen & Fredrik Berg Kjoelstad*
- *   bjoern.nilsen@bjoernen.com & fredrikbk@hotmail.com                    *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2008 Bjoern Erik Nilsen <bjoern.nilsen@bjoernen.com>
+ * SPDX-FileCopyrightText: 2005-2008 Fredrik Berg Kjoelstad <fredrikbk@hotmail.com>
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "oggvorbis.h"
 
-#include <assert.h>
-#include <stdio.h>
-#include <stdlib.h>
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
 #include <cerrno>
 #include <new>
 
@@ -29,18 +15,20 @@
 
 #include "errorhandler.h"
 #include "workspacefile.h"
-#include "src/foundation/logger.h"
+#include "stopmotion_debug.h"
 #include "src/foundation/uiexception.h"
 
 
 class FileCloser {
 	FILE* h;
 public:
-	FileCloser(FILE* fh) : h(fh) {
+	FileCloser(const FileCloser&) = delete;
+	FileCloser& operator=(const FileCloser&) = delete;
+	explicit FileCloser(FILE* fh) : h(fh) {
 	}
 	FILE* release() {
 		FILE* r = h;
-		h = 0;
+		h = nullptr;
 		return r;
 	}
 	~FileCloser() {
@@ -51,7 +39,7 @@ public:
 };
 
 OggVorbis::OggVorbis() {
-	oggFile = NULL;
+	oggFile = nullptr;
 }
 
 
@@ -61,22 +49,25 @@ OggVorbis::~OggVorbis() {
 
 
 void OggVorbis::setFilename(WorkspaceFile& file, ErrorHandler& e) {
-	assert(file.path() != NULL);
+	assert(file.path() != nullptr);
+
+	// keep the path even if the file is unusable, as frames do
+	close();
+	filename.swap(file);
 
 	// Opens the file and tests for vorbis-ness
-	FILE *f = fopen(file.path(), "r");
+	FILE *f = fopen(filename.path(), "r");
 	FileCloser fcloser(f);
 	if (f) {
-		close();
 		oggFile = static_cast<OggVorbis_File*>(malloc(sizeof(OggVorbis_File)));
-		if (oggFile == NULL) {
+		if (oggFile == nullptr) {
 			throw std::bad_alloc();
 		}
 
-		if ( ov_test(f, oggFile, NULL, 0) < 0 ) {
-			Logger::get().logDebug("Not a valid oggfile");
+		if ( ov_test(f, oggFile, nullptr, 0) < 0 ) {
+			qCDebug(STOPMOTION_LOG, "Not a valid oggfile");
 			free(oggFile);
-			oggFile = NULL;
+			oggFile = nullptr;
 			e.error( UiException(UiException::invalidAudioFormat) );
 			return;
 		}
@@ -85,13 +76,12 @@ void OggVorbis::setFilename(WorkspaceFile& file, ErrorHandler& e) {
 		// ownership if oggFile has taken it.
 		if (oggFile->datasource == f)
 			fcloser.release();
-		this->filename.swap(file);
 	} else {
 		int err = errno;
 		if (err == ENOMEM) {
 			throw std::bad_alloc();
 		}
-		Logger::get().logDebug("Cannot open file '%s' for reading", file.path());
+		qCDebug(STOPMOTION_LOG, "Cannot open file '%s' for reading", filename.path());
 		e.error( UiException(UiException::couldNotOpenFile) );
 	}
 }
@@ -103,15 +93,15 @@ int OggVorbis::open() {
 	if (f) {
 		close();
 		oggFile = static_cast<OggVorbis_File*>(malloc(sizeof(OggVorbis_File)));
-		if (oggFile == NULL) {
+		if (oggFile == nullptr) {
 			throw std::bad_alloc();
 		}
-		if ( ov_open(f, oggFile, NULL, 0) == 0 ) {
+		if ( ov_open(f, oggFile, nullptr, 0) == 0 ) {
 			fcloser.release();
 			return 0;
 		}
 		free(oggFile);
-		oggFile = NULL;
+		oggFile = nullptr;
 	}
 	return -1;
 }
@@ -128,33 +118,44 @@ int OggVorbis::close() {
 	if (oggFile) {
 		ov_clear(oggFile);
 		free(oggFile);
-		oggFile = NULL;
+		oggFile = nullptr;
 		return 0;
 	}
 	return -1;
 }
 
 
+int OggVorbis::sampleRate() const {
+	const vorbis_info* info = oggFile ? ov_info(oggFile, -1) : nullptr;
+	return info ? static_cast<int>(info->rate) : 0;
+}
+
+
+int OggVorbis::channelCount() const {
+	const vorbis_info* info = oggFile ? ov_info(oggFile, -1) : nullptr;
+	return info ? info->channels : 0;
+}
+
+
 int OggVorbis::fillBuffer(char *audioBuffer, int numBytes) {
-	assert(audioBuffer != NULL);
+	assert(audioBuffer != nullptr);
 	if (oggFile) {
 		int dummy;
 		int ret = ov_read(oggFile, audioBuffer, numBytes,
 				littleEndian, wordsAre16Bit, wordsAreSigned, &dummy);
 		if (ret < 0) {
-			Logger logger = Logger::get();
 			switch (ret) {
 			case OV_HOLE:
-				logger.logWarning("Hole in the vorbis audio data");
+				qCWarning(STOPMOTION_LOG, "Hole in the vorbis audio data");
 				break;
 			case OV_EBADLINK:
-				logger.logWarning("Invalid link or stream section in vorbis audio data");
+				qCWarning(STOPMOTION_LOG, "Invalid link or stream section in vorbis audio data");
 				break;
 			case OV_EINVAL:
-				logger.logWarning("Corrupt initial headers for vorbis audio data");
+				qCWarning(STOPMOTION_LOG, "Corrupt initial headers for vorbis audio data");
 				break;
 			default:
-				logger.logWarning("Unknown error in vorbis audio data");
+				qCWarning(STOPMOTION_LOG, "Unknown error in vorbis audio data");
 				break;
 			}
 			return 0;

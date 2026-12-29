@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "devicetab.h"
 
 #include <algorithm>
@@ -27,9 +12,10 @@
 #include "graphics/icons/close.xpm"
 #include "src/domain/domainfacade.h"
 #include "src/foundation/preferencestool.h"
-#include "src/foundation/logger.h"
+#include "stopmotion_debug.h"
 #include "src/technical/util.h"
 
+#include <QSignalBlocker>
 #include <QHeaderView>
 #include <QTableWidget>
 #include <QLineEdit>
@@ -43,16 +29,16 @@
 DeviceTab::DeviceTab(QWidget *parent)
 	: QWidget(parent)
 {
-	deviceTable          = 0;
-	addButton            = 0;
-	removeButton         = 0;
-	editButton           = 0;
-	closeChangeBoxButton = 0;
-	deviceEdit           = 0;
-	devicePreferences    = 0;
-	deviceLabel          = 0;
-	checkTableItem       = 0;
-	informationText      = 0;
+	deviceTable          = nullptr;
+	addButton            = nullptr;
+	removeButton         = nullptr;
+	editButton           = nullptr;
+	closeChangeBoxButton = nullptr;
+	deviceEdit           = nullptr;
+	devicePreferences    = nullptr;
+	deviceLabel          = nullptr;
+	checkTableItem       = nullptr;
+	informationText      = nullptr;
 
 	numAutoDetectedDevices = -1;
 	makeGUI();
@@ -66,13 +52,13 @@ void DeviceTab::makeGUI()
 	informationText = new QTextEdit;
 	informationText->setReadOnly(true);
 	informationText->setHtml(
-		"<p>" + tr("Below you can set which device Stopmotion should use for grabbing images "
-		"and displaying video.") + "<br><br>" +
+		QStringLiteral("<p>") + tr("Below you can set which device Stopmotion should use for grabbing images "
+		"and displaying video.") + QStringLiteral("<br><br>") +
 		tr("You can select from the auto-detected devices below or add devices yourself. "
 		"It is not recommended to use devices which is not auto-detected, but feel free to do "
-		"it if you are an advanced user.") + "<br><br>" +
+		"it if you are an advanced user.") + QStringLiteral("<br><br>") +
 		tr("The selected device is recognized as <b>$VIDEODEVICE</b> under Video Import.") +
-		"</p>");
+		QStringLiteral("</p>"));
 	informationText->setMinimumWidth(440);
 	informationText->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
@@ -88,18 +74,18 @@ void DeviceTab::makeGUI()
 	deviceTable->setHorizontalHeaderLabels(lst);
 	deviceTable->verticalHeader()->setVisible(false);
 
-	connect(deviceTable, SIGNAL(cellClicked(int, int)), this, SLOT(activeCellChanged(int, int)));
-	connect(deviceTable, SIGNAL(cellChanged(int, int)), this, SLOT(contentsChanged(int, int)));
+	connect(deviceTable, &QTableWidget::currentCellChanged, this, &DeviceTab::activeCellChanged);
+	connect(deviceTable, &QTableWidget::cellChanged, this, &DeviceTab::contentsChanged);
 
 	addButton = new QPushButton(tr("&Add"));
 	addButton->setFocusPolicy( Qt::NoFocus );
-	connect(addButton, SIGNAL(clicked()), this, SLOT(addDevice()));
+	connect(addButton, &QAbstractButton::clicked, this, &DeviceTab::addDevice);
 
 	removeButton = new QPushButton(tr("&Remove"));
-	connect( removeButton, SIGNAL(clicked()), this, SLOT(removeDevice()));
+	connect( removeButton, &QAbstractButton::clicked, this, &DeviceTab::removeDevice);
 
 	editButton = new QPushButton(tr("&Edit"));
-	QObject::connect( editButton, SIGNAL(clicked()), this, SLOT(editDevice()));
+	QObject::connect( editButton, &QAbstractButton::clicked, this, &DeviceTab::editDevice);
 
 	devicePreferences = new QGroupBox;
 	devicePreferences->setTitle(tr("Video device settings"));
@@ -109,12 +95,12 @@ void DeviceTab::makeGUI()
 	closeChangeBoxButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Minimum);
 	closeChangeBoxButton->setIcon(QPixmap(closeicon));
 	closeChangeBoxButton->setFlat(true);
-	connect(closeChangeBoxButton, SIGNAL(clicked()),this, SLOT(closeChangeBox()));
+	connect(closeChangeBoxButton, &QAbstractButton::clicked,this, &DeviceTab::closeChangeBox);
 
 	deviceLabel = new QLabel( tr("Video Device ($VIDEODEVICE): ") );
 	deviceEdit = new FlexibleLineEdit;
-	connect(deviceEdit, SIGNAL(textChanged(const QString &)),
-			this, SLOT(updateDeviceString(const QString &)));
+	connect(deviceEdit, &QLineEdit::textChanged,
+			this, &DeviceTab::updateDeviceString);
 
 	QVBoxLayout *mainLayout = new QVBoxLayout;
 	mainLayout->addWidget(informationText);
@@ -146,8 +132,14 @@ void DeviceTab::makeGUI()
 
 
 void DeviceTab::initialize() {
-	Logger::get().logDebug("Initializing video device settings");
+	qCDebug(STOPMOTION_LOG, "Initializing video device settings");
 	PreferencesTool *pref = PreferencesTool::get();
+
+	// runs again each time the dialog is shown
+	closeChangeBox();
+	deviceNameStrings.clear();
+	deviceStrings.clear();
+	deviceDescriptionStrings.clear();
 
 	std::vector<GrabberDevice> devices = DomainFacade::getFacade()->getGrabberDevices();
 	numAutoDetectedDevices = devices.size();
@@ -155,10 +147,10 @@ void DeviceTab::initialize() {
 
 	// Auto-detected devices
 	for (int i = 0; i < numAutoDetectedDevices; ++i) {
-		QString name( devices[i].name.c_str() );
-		QString device( devices[i].device.c_str() );
-		QString desc(QString("*Autodetected* ") + devices[i].type.c_str() + "-" +
-			tr("device") + " (" + device + ")");
+		QString name = QString::fromStdString(devices[i].name);
+		QString device = QString::fromStdString(devices[i].device);
+		QString desc(QStringLiteral("*Autodetected* ") + QString::fromStdString(devices[i].type) + QStringLiteral("-") +
+			tr("device") + QStringLiteral(" (") + device + QStringLiteral(")"));
 
 		QTableWidgetItem *item = new QTableWidgetItem(name);
 		item->setFlags( item->flags() & (~Qt::ItemIsEditable) );
@@ -183,18 +175,18 @@ void DeviceTab::initialize() {
 	bool oldWasAutoDetected = false;
 
 	for (int i = 0; i < numDevices; ++i) {
-		Preference descP(QString("deviceDescription%1").arg(i).toUtf8().constData(),"");
-		QString desc(descP.get());
-		Preference nameP(QString("deviceName%1").arg(i).toUtf8().constData(),"");
-		QString name(nameP.get());
-		Preference deviceP(QString("device%1").arg(i).toUtf8().constData(),"");
-		QString device(deviceP.get());
+		Preference descP(QStringLiteral("deviceDescription%1").arg(i).toUtf8().constData(),"");
+		QString desc = QString::fromUtf8(descP.get());
+		Preference nameP(QStringLiteral("deviceName%1").arg(i).toUtf8().constData(),"");
+		QString name = QString::fromUtf8(nameP.get());
+		Preference deviceP(QStringLiteral("device%1").arg(i).toUtf8().constData(),"");
+		QString device = QString::fromUtf8(deviceP.get());
 		if (active == i) {
 			oldDevice = device.toStdString();
 			oldName = name.toStdString();
 		}
 
-		if ( !desc.startsWith("*Autodetected*") ) {
+		if ( !desc.startsWith(QLatin1String("*Autodetected*")) ) {
 			if (active == i)
 				newActive = numUserDevices + numAutoDetectedDevices;
 			deviceTable->setRowCount( numUserDevices + numAutoDetectedDevices + 1 );
@@ -224,6 +216,7 @@ void DeviceTab::initialize() {
 			if (oldDevice == devices[i].device)
 				score += 1;
 			if (bestScore < score) {
+				bestScore = score;
 				newActive = i;
 			}
 		}
@@ -240,9 +233,9 @@ void DeviceTab::apply() {
 	int numDevices = prefs->getPreference("numDevices", -1);
  	if (numDevices > 0) {
 		for (int i = 0; i < numDevices; ++i) {
-			prefs->removePreference(QString("deviceName%1").arg(i).toUtf8().constData());
-			prefs->removePreference(QString("deviceDescription%1").arg(i).toUtf8().constData());
-			prefs->removePreference(QString("device%1").arg(i).toUtf8().constData());
+			prefs->removePreference(QStringLiteral("deviceName%1").arg(i).toUtf8().constData());
+			prefs->removePreference(QStringLiteral("deviceDescription%1").arg(i).toUtf8().constData());
+			prefs->removePreference(QStringLiteral("device%1").arg(i).toUtf8().constData());
 		}
 	}
 
@@ -252,11 +245,11 @@ void DeviceTab::apply() {
 		prefs->setPreference("numDevices", numDevices);
 		prefs->setPreference("activeVideoDevice", deviceTable->currentRow());
 		for (int i = 0; i < numDevices; ++i) {
-			prefs->setPreference(QString("deviceName%1").arg(i).toUtf8().constData(),
+			prefs->setPreference(QStringLiteral("deviceName%1").arg(i).toUtf8().constData(),
 					deviceTable->item(i, 0)->text().toUtf8().constData());
-			prefs->setPreference(QString("deviceDescription%1").arg(i).toUtf8().constData(),
+			prefs->setPreference(QStringLiteral("deviceDescription%1").arg(i).toUtf8().constData(),
 					deviceTable->item(i, 1)->text().toUtf8().constData());
-			prefs->setPreference(QString("device%1").arg(i).toUtf8().constData(),
+			prefs->setPreference(QStringLiteral("device%1").arg(i).toUtf8().constData(),
 					deviceStrings[i].toUtf8().constData());
 		}
 	} else {
@@ -295,31 +288,37 @@ void DeviceTab::activeCellChanged(int, int)
 void DeviceTab::editDevice()
 {
 	int selected = deviceTable->currentRow();
-	if (selected >= 0) {
-		deviceEdit->setText(deviceStrings[selected]);
-		devicePreferences->show();
+	if (selected < 0) {
+		closeChangeBox();
+		return;
+	}
+	if (static_cast<int>(deviceStrings.size()) <= selected)
+		return;
+	editedRow = selected;
+	deviceEdit->setText(deviceStrings[selected]);
+	devicePreferences->show();
 
-		// Disables editing of autodetected devices
-		if (selected < numAutoDetectedDevices) {
-			deviceEdit->setReadOnly(true);
-		}
-		else {
-			deviceEdit->setReadOnly(false);
-		}
+	// Disables editing of autodetected devices
+	if (selected < numAutoDetectedDevices) {
+		deviceEdit->setReadOnly(true);
+	}
+	else {
+		deviceEdit->setReadOnly(false);
 	}
 }
 
 
 void DeviceTab::closeChangeBox()
 {
+	editedRow = -1;
 	devicePreferences->hide();
-	this->resize(minimumSize());
 }
 
 
 void DeviceTab::updateDeviceString(const QString &txt)
 {
-	deviceStrings[deviceTable->currentRow()] = txt;
+	if (0 <= editedRow && editedRow < static_cast<int>(deviceStrings.size()))
+		deviceStrings[editedRow] = txt;
 }
 
 
@@ -327,13 +326,13 @@ void DeviceTab::addDevice()
 {
 	int newRow = deviceTable->rowCount();
 	deviceTable->setRowCount(newRow + 1);
-	deviceTable->setItem( newRow, 0, new QTableWidgetItem(QString("")) );
-	deviceTable->setItem( newRow, 1, new QTableWidgetItem(QString("")) );
+	deviceTable->setItem( newRow, 0, new QTableWidgetItem(QString()) );
+	deviceTable->setItem( newRow, 1, new QTableWidgetItem(QString()) );
 	deviceTable->setCurrentCell(newRow, 0);
 
-	deviceStrings.push_back("");
-	deviceNameStrings.push_back("");
-	deviceDescriptionStrings.push_back("");
+	deviceStrings.push_back(QString());
+	deviceNameStrings.push_back(QString());
+	deviceDescriptionStrings.push_back(QString());
 }
 
 
@@ -344,8 +343,13 @@ void DeviceTab::removeDevice()
 		deviceStrings.erase(deviceStrings.begin() + selectedRow);
 		deviceNameStrings.erase(deviceNameStrings.begin() + selectedRow);
 		deviceDescriptionStrings.erase(deviceDescriptionStrings.begin() + selectedRow);
-		deviceTable->removeRow(selectedRow);
+		{
+			// the vectors are shorter already
+			QSignalBlocker blocker(deviceTable);
+			deviceTable->removeRow(selectedRow);
+		}
 		contentsChanged(0, 0);
+		activeCellChanged(0, 0);
 	}
 }
 
@@ -353,13 +357,13 @@ void DeviceTab::removeDevice()
 void DeviceTab::retranslateStrings()
 {
 	informationText->setHtml(
-		"<p>" + tr("Below you can set which device Stopmotion should use for grabbing images "
-		"and displaying video.") + "<br><br>" +
+		QStringLiteral("<p>") + tr("Below you can set which device Stopmotion should use for grabbing images "
+		"and displaying video.") + QStringLiteral("<br><br>") +
 		tr("You can select from the auto-detected devices below or add devices yourself. "
 		"It is not recommended to use devices which is not auto-detected, but feel free to do "
-		"it if you are an advanced user.") + "<br><br>" +
+		"it if you are an advanced user.") + QStringLiteral("<br><br>") +
 		tr("The selected device is recognized as <b>$VIDEODEVICE</b> under Video Import.") +
-		"</p>");
+		QStringLiteral("</p>"));
 
 	QStringList lst;
 	lst << tr("Name") << tr("Description");

@@ -1,22 +1,8 @@
-/***************************************************************************
- *   Copyright (C) 2005-2008 by Bjoern Erik Nilsen & Fredrik Berg Kjoelstad*
- *   bjoern.nilsen@bjoernen.com & fredrikbk@hotmail.com                    *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2008 Bjoern Erik Nilsen <bjoern.nilsen@bjoernen.com>
+ * SPDX-FileCopyrightText: 2005-2008 Fredrik Berg Kjoelstad <fredrikbk@hotmail.com>
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef SCENETHUMBVIEW_H
 #define SCENETHUMBVIEW_H
 
@@ -45,18 +31,18 @@ public:
 	 * @param parent the parent of this widget.
 	 * @param number the number of the scene this widget represents.
 	 */
-	SceneThumbView(FrameBar *frameBar, QWidget *parent = 0, int number = 0, const char * name = 0);
+	explicit SceneThumbView(FrameBar *frameBar, QWidget *parent = nullptr, int number = 0, const char * name = nullptr);
 
 	/**
 	 * Clean up after the SceneThumbView.
 	 */
-	~SceneThumbView();
+	~SceneThumbView() override;
 
 	/**
 	 * Sets if the scene is opened or closed.
-	 * @param isOpened true if the scene is opened.
+	 * @param opened true if the scene is opened.
 	 */
-	void setOpened(bool isOpened);
+	void setOpened(bool opened) override;
 
 	/**
 	 * Returns whether the scene is opened.
@@ -64,7 +50,7 @@ public:
 	 */
 	bool getIsOpened() const;
 
-public slots:
+public Q_SLOTS:
 	/**
 	 * Closes the scene.
 	 */
@@ -75,32 +61,32 @@ protected:
 	 * Overloaded function to paint the widget.
 	 * @param p information about the paintEvent.
 	 */
-	virtual void paintEvent ( QPaintEvent *p );
+	void paintEvent ( QPaintEvent *p ) override;
 
 	/**
 	 * Overloaded event function to receive mousepress-events.
 	 * @param e information about the mousepress-event.
 	 */
-	void mousePressEvent( QMouseEvent * e );
+	void mousePressEvent( QMouseEvent * e ) override;
 
 	/**
 	 * Overloaded event function to receive mouserelease events.
 	 * @param e information about the event.
 	 */
-	void mouseReleaseEvent( QMouseEvent * e );
+	void mouseReleaseEvent( QMouseEvent * e ) override;
 
 	/**
 	 * Overloaded event function to receive mouseMoveEvents in the scenethumbview.
 	 * Used for moving scenes.
 	 * @param me information about the mouseMoveEvent.
 	 */
-	void mouseMoveEvent(QMouseEvent *me);
+	void mouseMoveEvent(QMouseEvent *me) override;
 
 	/**
 	 * Notifies the scenethumbview that a drop have happened inside its borders.
 	 * @param event information about the event.
 	 */
-	virtual void contentsDropped(QDropEvent * event);
+	void contentsDropped(QDropEvent * event) override;
 
 private:
 	/** Coordinate for calculating when a drag should start */

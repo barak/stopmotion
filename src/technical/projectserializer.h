@@ -1,40 +1,28 @@
-/***************************************************************************
- *   Copyright (C) 2005-2014 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2014 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #ifndef PROJECTSERIALIZER_H
 #define PROJECTSERIALIZER_H
 
-#include <libxml/tree.h>
 
 #include <exception>
+#include <memory>
+#include <string>
 #include <vector>
 
 class AnimationImpl;
+class QDomNode;
 class Scene;
 class Frontend;
 
 class FileException : public std::exception {
-	char buffer[100];
+	char buffer[300];
 public:
 	FileException(const char* functionName, int errorno);
-	const char* what() const throw();
+	FileException(const char* functionName, const char* message);
+	const char* what() const noexcept override;
 };
 
 /**
@@ -52,14 +40,23 @@ public:
 	 * @param filename The model file.
 	 * @return {@c true} if successful, {@c false} otherwise.
 	 */
-	static bool openDat(std::vector<Scene*>& out, const char* filename);
+	static bool openDat(std::vector<std::unique_ptr<Scene>>& out, const char* filename);
 
 	/**
 	 * Creates necessary project paths and opens the project ({@c .sto}) file.
 	 * @param filename The project file
 	 * @return A vector containing the scenes stored in the project file.
 	 */
-	std::vector<Scene*> openSto(const char *filename);
+	std::vector<std::unique_ptr<Scene>> openSto(const char *filename);
+
+	/**
+	 * Checks that the project ({@c .sto}) file can be opened, without
+	 * changing the workspace.
+	 * @param filename The project file
+	 * @throws FileException if the project file is unreadable, truncated or
+	 * misses a file.
+	 */
+	static void checkSto(const char *filename);
 
 	/**
 	 * Saves the files in a tarball with the name {@a filename} plus the
@@ -95,11 +92,11 @@ public:
 	void resetProjectFile(const char* filename);
 
 private:
-	char* projectFile;
-	void setAttributes(xmlNodePtr rootNode,
+	std::string projectFile;
+	static void writeDat(const char* filename,
 			const AnimationImpl& anim, Frontend *frontend);
-	static void getAttributes(xmlNodePtr node, std::vector<Scene*>& scenes);
-	void saveDOMToFile(xmlDocPtr doc, const char* filename);
+	static void getAttributes(const QDomNode& node,
+			std::vector<std::unique_ptr<Scene>>& scenes);
 	void setProjectFile(const char *filename);
 };
 

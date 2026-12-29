@@ -1,26 +1,12 @@
-/***************************************************************************
- *   Copyright (C) 2013 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #ifndef SOUND_H_
 #define SOUND_H_
 
+#include <memory>
 #include <string>
 
 class AudioFormat;
@@ -29,10 +15,11 @@ class WorkspaceFile;
 class ErrorHandler;
 
 class Sound {
-	AudioFormat* af;
-	const char* name;
-	Sound& operator=(const Sound&) const;
-	Sound(const Sound&);
+	// shared with the audio driver while playing
+	std::shared_ptr<AudioFormat> af;
+	std::string name;
+	Sound& operator=(const Sound&) = delete;
+	Sound(const Sound&) = delete;
 public:
 	Sound();
 	~Sound();
@@ -44,18 +31,10 @@ public:
 	 */
 	void open(WorkspaceFile& file, ErrorHandler& e);
 	/**
-	 * Sets or resets the (human-readable) name of this sound.
-	 * @param name The new name or NULL for no name. Name passed must have been
-	 * allocated with new[]. Ownership is passed.
-	 * @return The old name or NULL for no name. Ownership is returned.
+	 * Sets the (human-readable) name of this sound.
+	 * @return The old name.
 	 */
-	const char* setName(const char* name);
-	/**
-	 * Sets the (human-readable) name of this sound. May only be used when
-	 * there is no name already set for the sound.
-	 * @param n The name to set.
-	 */
-	void setName(std::string& n);
+	std::string setName(std::string name);
 	const char* getName() const;
 	const char* getSoundPath() const;
 	const char* getBasename() const;

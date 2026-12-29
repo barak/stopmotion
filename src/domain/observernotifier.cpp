@@ -1,30 +1,17 @@
-/***************************************************************************
- *   Copyright (C) 2013 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "observernotifier.h"
 #include "animation/animationimpl.h"
 #include "animation/frame.h"
+#include "animation/scene.h"
+#include "animation/sound.h"
 #include "animation/workspacefile.h"
 #include "src/presentation/observer.h"
 #include "src/presentation/frontends/frontend.h"
-#include "src/foundation/logger.h"
+#include "stopmotion_debug.h"
 
 #include <exception>
 
@@ -67,18 +54,18 @@ void ObserverNotifier::doOp(ObservableOperation& oo) {
 }
 
 ObserverNotifier::~ObserverNotifier() {
-	delete del;
 }
 
-ObserverNotifier::ObserverNotifier(AnimationImpl* delegate, Frontend* fe)
-		: del(delegate), frontend(fe) {
+ObserverNotifier::ObserverNotifier(std::unique_ptr<AnimationImpl> delegate,
+		Frontend* fe)
+		: del(std::move(delegate)), frontend(fe) {
 }
 
 void ObserverNotifier::addObserver(Observer* newObserver) {
 	observers.push_back(newObserver);
 }
 
-void ObserverNotifier::removeObserver(Observer* o) {
+void ObserverNotifier::removeObserver(const Observer* o) {
 	for (std::vector<Observer*>::iterator i = observers.begin();
 			i != observers.end(); ++i) {
 		if (*i == o) {
@@ -86,7 +73,7 @@ void ObserverNotifier::removeObserver(Observer* o) {
 			return;
 		}
 	}
-	Logger::get().logWarning("Failed to find Observer to remove");
+	qCWarning(STOPMOTION_LOG, "Failed to find Observer to remove");
 }
 
 class AnimationClearer : public ObservableOperation {
@@ -112,13 +99,14 @@ int ObserverNotifier::sceneCount() const {
 
 class SceneAdder : public ObservableOperation {
 	int n;
-	Scene* s;
+	std::unique_ptr<Scene>* s;
 public:
-	SceneAdder(int where, Scene* sc) : n(where), s(sc) {
+	/** @param sc The scene to add, or null for a new empty one. */
+	SceneAdder(int where, std::unique_ptr<Scene>* sc) : n(where), s(sc) {
 	}
 	void op(AnimationImpl& del) override {
 		if (s)
-			del.addScene(n, s);
+			del.addScene(n, std::move(*s));
 		else
 			del.addScene(n);
 	}
@@ -127,13 +115,13 @@ public:
 	}
 };
 
-void ObserverNotifier::addScene(int where, Scene* newScene) {
-	SceneAdder sa(where, newScene);
+void ObserverNotifier::addScene(int where, std::unique_ptr<Scene>&& newScene) {
+	SceneAdder sa(where, &newScene);
 	doOp(sa);
 }
 
 void ObserverNotifier::addScene(int where) {
-	SceneAdder sa(where, 0);
+	SceneAdder sa(where, nullptr);
 	doOp(sa);
 }
 
@@ -144,8 +132,8 @@ void ObserverNotifier::preallocateScenes(int count) {
 class SceneRemover : public ObservableOperation {
 	int sc;
 public:
-	Scene* r;
-	SceneRemover(int from) : sc(from), r(0) {
+	std::unique_ptr<Scene> r;
+	explicit SceneRemover(int from) : sc(from) {
 	}
 	void op(AnimationImpl& del) override {
 		r = del.removeScene(sc);
@@ -155,10 +143,10 @@ public:
 	}
 };
 
-Scene* ObserverNotifier::removeScene(int from) {
+std::unique_ptr<Scene> ObserverNotifier::removeScene(int from) {
 	SceneRemover sr(from);
 	doOp(sr);
-	return sr.r;
+	return std::move(sr.r);
 }
 
 class SceneMover : public ObservableOperation {
@@ -191,10 +179,11 @@ int ObserverNotifier::frameCount(int scene) const {
 class FrameAdder : public ObservableOperation {
 	int sc;
 	int n;
-	const std::vector<Frame*>& frs;
+	std::vector<std::unique_ptr<Frame>>& frs;
+	int count;
 public:
-	FrameAdder(int scene, int where, const std::vector<Frame*>& frames)
-			: sc(scene), n(where), frs(frames) {
+	FrameAdder(int scene, int where, std::vector<std::unique_ptr<Frame>>& frames)
+			: sc(scene), n(where), frs(frames), count(frames.size()) {
 	}
 	~FrameAdder() override {
 	}
@@ -202,20 +191,12 @@ public:
 		del.addFrames(sc, n, frs);
 	}
 	void update(Observer& ob) override {
-		int count = frs.size();
 		ob.updateAdd(sc, n, count);
 	}
 };
 
-void ObserverNotifier::addFrame(int scene, int where, Frame* frame) {
-	std::vector<Frame*> frs;
-	frs.push_back(frame);
-	FrameAdder fa(scene, where, frs);
-	doOp(fa);
-}
-
 void ObserverNotifier::addFrames(int scene, int where,
-		const std::vector<Frame*>& frames) {
+		std::vector<std::unique_ptr<Frame>>& frames) {
 	FrameAdder fa(scene, where, frames);
 	doOp(fa);
 }
@@ -224,43 +205,13 @@ void ObserverNotifier::preallocateFrames(int scene, int count) {
 	del->preallocateFrames(scene, count);
 }
 
-class FrameRemover : public ObservableOperation {
-	int sc;
-	int n;
-	Frame* r;
-public:
-	FrameRemover(int scene, int where)
-			: sc(scene), n(where), r(0) {
-	}
-	~FrameRemover() override {
-		delete r;
-	}
-	Frame* release() {
-		Frame* v = r;
-		r = 0;
-		return v;
-	}
-	void op(AnimationImpl& del) override {
-		del.removeFrame(sc, n);
-	}
-	void update(Observer& ob) override {
-		ob.updateRemove(sc, n, n);
-	}
-};
-
-Frame* ObserverNotifier::removeFrame(int scene, int frame) {
-	FrameRemover fr(scene, frame);
-	doOp(fr);
-	return fr.release();
-}
-
 class FramesRemover : public ObservableOperation {
 	int sc;
 	int fr;
 	int c;
-	std::vector<Frame*>& r;
+	std::vector<std::unique_ptr<Frame>>& r;
 public:
-	FramesRemover(int scene, int where, int count, std::vector<Frame*>& out)
+	FramesRemover(int scene, int where, int count, std::vector<std::unique_ptr<Frame>>& out)
 			: sc(scene), fr(where), c(count), r(out) {
 	}
 	~FramesRemover() override {
@@ -274,7 +225,7 @@ public:
 };
 
 void ObserverNotifier::removeFrames(int scene, int frame, int count,
-		std::vector<Frame*>& out) {
+		std::vector<std::unique_ptr<Frame>>& out) {
 	FramesRemover fr(scene, frame, count, out);
 	doOp(fr);
 }
@@ -301,9 +252,9 @@ public:
 	}
 };
 
-void ObserverNotifier::moveFrames(int fromScene, int fromFrame, int frameCount,
+void ObserverNotifier::moveFrames(int fromScene, int fromFrame, int count,
 		int toScene, int toFrame) {
-	FrameMover fm(fromScene, fromFrame, frameCount, toScene, toFrame);
+	FrameMover fm(fromScene, fromFrame, count, toScene, toFrame);
 	doOp(fm);
 }
 
@@ -360,61 +311,63 @@ public:
 
 class SoundAdder : public SoundChanger {
 	int sn;
-	Sound* s;
+	std::unique_ptr<Sound>& s;
 public:
-	SoundAdder(int scene, int frame, int soundNumber, Sound* sound)
+	SoundAdder(int scene, int frame, int soundNumber,
+			std::unique_ptr<Sound>& sound)
 			: SoundChanger(scene, frame), sn(soundNumber), s(sound) {
 	}
 	void op(AnimationImpl& del) override {
-		del.addSound(scene(), frame(), sn, s);
+		del.addSound(scene(), frame(), sn, std::move(s));
 	}
 };
 
 void ObserverNotifier::addSound(int scene, int frame, int soundNumber,
-		Sound* sound) {
+		std::unique_ptr<Sound>&& sound) {
 	SoundAdder adder(scene, frame, soundNumber, sound);
 	doOp(adder);
 }
 
 class SoundNamer : public SoundChanger {
 	int sn;
-	const char* nm;
-	const char* r;
+	std::string nm;
 public:
-	SoundNamer(int scene, int frame, int soundNumber, const char* name)
-			: SoundChanger(scene, frame), sn(soundNumber), nm(name), r(0) {
+	SoundNamer(int scene, int frame, int soundNumber, std::string name)
+			: SoundChanger(scene, frame), sn(soundNumber), nm(std::move(name)) {
 	}
 	void op(AnimationImpl& del) override {
-		r = del.setSoundName(scene(), frame(), sn, nm);
+		// nm becomes the old name
+		nm = del.setSoundName(scene(), frame(), sn, std::move(nm));
 	}
-	const char* returnValue() const {
-		return r;
+	std::string returnValue() {
+		return std::move(nm);
 	}
 };
 
-const char* ObserverNotifier::setSoundName(int scene, int frame,
-		int soundNumber, const char* soundName) {
-	SoundNamer sn(scene, frame, soundNumber, soundName);
+std::string ObserverNotifier::setSoundName(int scene, int frame,
+		int soundNumber, std::string soundName) {
+	SoundNamer sn(scene, frame, soundNumber, std::move(soundName));
 	doOp(sn);
 	return sn.returnValue();
 }
 
 class SoundRemover : public SoundChanger {
 	int sn;
-	Sound* r;
+	std::unique_ptr<Sound> r;
 public:
 	SoundRemover(int scene, int frame, int soundNumber)
-			: SoundChanger(scene, frame), sn(soundNumber), r(0) {
+			: SoundChanger(scene, frame), sn(soundNumber) {
 	}
 	void op(AnimationImpl& del) override {
 		r = del.removeSound(scene(), frame(), sn);
 	}
-	Sound* returnValue() const {
-		return r;
+	std::unique_ptr<Sound> returnValue() {
+		return std::move(r);
 	}
 };
 
-Sound* ObserverNotifier::removeSound(int scene, int frame, int soundNumber) {
+std::unique_ptr<Sound> ObserverNotifier::removeSound(int scene, int frame,
+		int soundNumber) {
 	SoundRemover sr(scene, frame, soundNumber);
 	doOp(sr);
 	return sr.returnValue();

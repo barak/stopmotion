@@ -1,39 +1,31 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef PREFERENCESTOOL_H
 #define PREFERENCESTOOL_H
 
-#include <libxml/tree.h>
+#include <QByteArray>
+#include <QDomDocument>
+#include <QDomElement>
+
+#include <optional>
+#include <string>
 
 /**
  * Represents one string from the preferences file.
  */
 class Preference {
-	const char* val;
-	bool owns;
+	std::optional<QByteArray> value;
+	const char* defaultValue;
 public:
+	Preference(const Preference&) = delete;
+	Preference& operator=(const Preference&) = delete;
 	/**
 	 * Retrieves the value associated with {@a key}. {@ref get} will return
 	 * this value, or {@c 0} if no such value exists.
 	 */
-	Preference(const char* key);
+	explicit Preference(const char* key);
 	/**
 	 * Retrieves the value associated with {@a key}. {@ref get} will return
 	 * this value, or {@a defaultValue} if no such value exists.
@@ -70,6 +62,8 @@ public:
  */
 class PreferencesTool {
 public:
+	PreferencesTool(const PreferencesTool&) = delete;
+	PreferencesTool& operator=(const PreferencesTool&) = delete;
 	/**
 	 * Retrieves the instance of the PreferencesTool class.
 	 * @return the PreferencesTool singleton instance.
@@ -125,9 +119,10 @@ public:
 	/**
 	 * Retrieves a string preference.
 	 * @param key the key of the preference to retrieve.
-	 * @return the attribute for the given key or null if the key wasn't found.
+	 * @return the attribute for the given key (UTF-8) or nothing if the key
+	 * wasn't found.
 	 */
-	const char* getPreference(const char* key);
+	std::optional<QByteArray> getPreference(const char* key);
 
 	/**
 	 * Retrieves an int preference.
@@ -177,21 +172,19 @@ private:
 	/** The singleton instance of this class.*/
 	static PreferencesTool *preferencesTool;
 
-	xmlDocPtr doc;
-	xmlDtdPtr dtd;
-	xmlNodePtr rootNode;
-	xmlNodePtr preferences;
-	xmlNodePtr versionNode;
+	QDomDocument doc;
+	QDomElement preferences;
+	QDomElement versionNode;
 	bool dirty;
 
-	char *preferencesFile;
+	std::string preferencesFile;
 
 	/**
 	 * Retrieves the node with key "key".
 	 * @param key the key of the node to retrieve.
-	 * @return the node with the given key.
+	 * @return the node with the given key, or a null element.
 	 */
-	xmlNodePtr findNode(const char* key);
+	QDomElement findNode(const char* key);
 
 	/**
 	 * Checks if the preferences tool has been initialized and exits with an error

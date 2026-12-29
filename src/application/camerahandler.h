@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2014 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2014 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef CAMERAHANDLER_H
 #define CAMERAHANDLER_H
 
@@ -45,13 +30,13 @@ public:
 	 * @param modelHandler for adding frames when capturing.
 	 * @param name the name of the object
 	 */
-	CameraHandler ( QObject *parent = 0, QStatusBar *sb = 0, 
-			ModelHandler* modelHandler = 0, const char *name = 0);
+	explicit CameraHandler ( QObject *parent = nullptr, QStatusBar *sb = nullptr,
+			ModelHandler* modelHandler = nullptr, const char *name = nullptr);
 	
-	~CameraHandler();
+	~CameraHandler() override;
 
-	void setCameraButton( QPushButton *cameraButton );
-	void setFrameView(FrameView *frameView);
+	void setCameraButton( QPushButton *button );
+	void setFrameView(FrameView *view);
 	
 	/**
 	 * Sets the viewing mode which is the type of effect used when running the camera.
@@ -69,7 +54,7 @@ public:
 	 */
 	bool isCameraRunning();
 
-public slots:
+public Q_SLOTS:
 	void toggleCamera();
 	void captureFrame();
 	
@@ -92,17 +77,18 @@ private:
 	void cameraOn();
 	void cameraOff();
 
-private slots:
+private Q_SLOTS:
 	/**
 	 * Slot called by the timer which checks if the frame has been fully captured.
 	 */
 	void storeFrame();
-	
+
+public Q_SLOTS:
 	void setMixCount(int mixCount);
 	
 	void setPlaybackSpeed(int playBackSpeed);
 	
-signals:
+Q_SIGNALS:
 	void capturedFrame();
 	
 	/**

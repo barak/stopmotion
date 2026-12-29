@@ -1,77 +1,118 @@
+# SPDX-FileCopyrightText: 2021-2026 Linuxstopmotion contributors; see the AUTHORS file for details
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 ###
 # general project setup
 ###
-cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.31)
+
+if(POLICY CMP0205)
+  cmake_policy(SET CMP0205 NEW)
+endif()
 
 project(stopmotion
+  VERSION 0.10.0
   LANGUAGES CXX)
-set(PROJECT_VERSION 0.9.0)
 
-# set project options required by Qt
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(CMAKE_AUTOMOC ON)
+# use KDE's build settings from extra-cmake-modules
+find_package(ECM 6.13 REQUIRED NO_MODULE)
+set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
+
+include(KDEInstallDirs6)
+include(KDECMakeSettings)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
-
-option(BUILD_TESTING "Build the tests" OFF)
+include(KDECompilerSettings NO_POLICY_SCOPE)
+kde_enable_exceptions()
 
 ###
 # find external dependencies
 ###
 
 # Qt
-find_package(Qt6 6.5
-  COMPONENTS Widgets Multimedia LinguistTools
+find_package(Qt6 6.8
+  COMPONENTS Widgets Multimedia Xml LinguistTools
   REQUIRED)
 
-# LibXml2
-find_package(LibXml2
+# KArchive, to read and write project files
+find_package(KF6Archive 6.13
   REQUIRED)
 
-# libarchive
-find_package(LibArchive
+# KWidgetsAddons, for message boxes
+find_package(KF6WidgetsAddons 6.13
   REQUIRED)
 
 # libVorbisFile
-find_file(VORBISFILE_INCLUDE_PATH
-  NAMES "vorbis/vorbisfile.h"
-  REQUIRED)
-find_library(VORBISFILE_LIBRARY_PATH
-  NAMES vorbisfile
-  REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(VorbisFile REQUIRED IMPORTED_TARGET vorbisfile)
+
+# libgphoto2, for DSLRs and system cameras
+include(FeatureSummary)
+pkg_check_modules(LibGPhoto2 IMPORTED_TARGET libgphoto2>=2.5)
+add_feature_info(LibGPhoto2 LibGPhoto2_FOUND "Capture from DSLRs and system cameras")
 
 if(BUILD_TESTING)
-  enable_testing()
-  find_package(Qt6 6.5 REQUIRED
+  find_package(Qt6 6.8 REQUIRED
     COMPONENTS Test
-  )
-  # libdl, only needed for testing
-  find_library(DL_LIBRARY_PATH REQUIRED
-    NAMES dl
   )
 endif ()
 
-include(FeatureSummary)
-feature_summary(WHAT PACKAGES_FOUND PACKAGES_NOT_FOUND)
+feature_summary(WHAT PACKAGES_FOUND PACKAGES_NOT_FOUND ENABLED_FEATURES DISABLED_FEATURES)
 
-# if given, pass path to translations and html path
-if(TRANSLATIONS_PATH)
-  add_compile_definitions(TRANSLATIONS_PATH="${TRANSLATIONS_PATH}")
+include(ECMDeprecationSettings)
+ecm_set_disabled_deprecation_versions(
+  QT 6.8.0
+  KF 6.13.0
+  )
+add_compile_definitions(QT_ENABLE_STRICT_MODE_UP_TO=0x060800)
+
+add_compile_definitions(STOPMOTION_VERSION="${PROJECT_VERSION}")
+
+# where translations and the manual are installed and looked up at runtime;
+# packagers can override the latter with TRANSLATIONS_PATH, LOCALE_PATH and
+# HTML_PATH
+set(STOPMOTION_TRANSLATIONS_INSTALL_DIR ${KDE_INSTALL_DATADIR}/stopmotion/translations)
+set(STOPMOTION_DOC_INSTALL_DIR ${KDE_INSTALL_DATAROOTDIR}/doc/stopmotion)
+if(NOT TRANSLATIONS_PATH)
+  set(TRANSLATIONS_PATH ${CMAKE_INSTALL_PREFIX}/${STOPMOTION_TRANSLATIONS_INSTALL_DIR})
 endif()
-if(HTML_PATH)
-  add_compile_definitions(HTML_PATH="${HTML_PATH}")
+if(NOT LOCALE_PATH)
+  set(LOCALE_PATH ${CMAKE_INSTALL_PREFIX}/${KDE_INSTALL_LOCALEDIR})
 endif()
+if(NOT HTML_PATH)
+  set(HTML_PATH ${CMAKE_INSTALL_PREFIX}/${STOPMOTION_DOC_INSTALL_DIR}/manual)
+endif()
+add_compile_definitions(TRANSLATIONS_PATH="${TRANSLATIONS_PATH}")
+add_compile_definitions(LOCALE_PATH="${LOCALE_PATH}")
+add_compile_definitions(HTML_PATH="${HTML_PATH}")
+# to find the manual when running from the build directory
+if(NOT PROJECT_SOURCE_DIR STREQUAL PROJECT_BINARY_DIR)
+  file(CREATE_LINK ${PROJECT_SOURCE_DIR}/manual ${PROJECT_BINARY_DIR}/manual
+    COPY_ON_ERROR SYMBOLIC)
+endif()
+
+include(ECMQtDeclareLoggingCategory)
+ecm_qt_declare_logging_category(STOPMOTION_DEBUG_SOURCES
+  HEADER stopmotion_debug.h
+  IDENTIFIER STOPMOTION_LOG
+  CATEGORY_NAME org.kde.stopmotion
+  DESCRIPTION "Stopmotion"
+  EXPORT STOPMOTION
+  )
 
 add_subdirectory(src)
-add_subdirectory(translations)
 
 ###
 # handle translation files
 ###
-file(GLOB TS_FILES "translations/stopmotion_*.ts")
-qt_add_translation(QM_FILES "${TS_FILES}")
+file(GLOB TS_FILES CONFIGURE_DEPENDS "translations/stopmotion_*.ts")
+qt_add_lrelease(TS_FILES ${TS_FILES} QM_FILES_OUTPUT_VARIABLE QM_FILES)
+# KDE's translations, synced into poqm/
+include(ECMPoQmTools)
+ecm_install_po_files_as_qm(poqm)
 
 ###
 # create executable and link libraries
@@ -81,7 +122,6 @@ add_executable(stopmotion
   src/config.cpp
   src/domain/domainfacade.cpp
   src/domain/observernotifier.cpp
-  src/foundation/logger.cpp
   src/foundation/uiexception.cpp
   src/foundation/stringwriter.cpp
   src/domain/animation/animation.cpp
@@ -122,6 +162,8 @@ add_executable(stopmotion
   src/technical/audio/qtaudiodriver.cpp
   src/technical/grabber/imagegrabber.cpp
   src/technical/grabber/commandlinegrabber.cpp
+  src/technical/grabber/cameragrabber.cpp
+  src/technical/grabber/qtcameragrabber.cpp
   src/presentation/frontends/qtfrontend/imagegrabthread.cpp
   src/presentation/frontends/qtfrontend/preferencesmenu.cpp
   src/foundation/preferencestool.cpp
@@ -139,6 +181,7 @@ add_executable(stopmotion
   src/presentation/frontends/qtfrontend/framebar/thumbview.cpp
   src/presentation/frontends/qtfrontend/framebar/thumbdragger.cpp
   src/presentation/frontends/qtfrontend/exporttab.cpp
+  src/presentation/frontends/qtfrontend/videofiledialog.cpp
   src/presentation/frontends/qtfrontend/helpwindow.cpp
   src/presentation/frontends/qtfrontend/editobserver.cpp
   src/technical/util.cpp
@@ -154,29 +197,33 @@ add_executable(stopmotion
   src/domain/undo/executor.cpp
   src/domain/undo/addallcommands.cpp
   src/domain/undo/random.cpp
-  translations.qrc
-  ${QM_FILES}
+  ${STOPMOTION_DEBUG_SOURCES}
   )
 
 # link to Qt libraries
 target_link_libraries(stopmotion
-  PUBLIC
+  PRIVATE
   Qt6::Core
   Qt6::Widgets
   Qt6::Multimedia
+  Qt6::Xml
   )
-# link to LibXml2
+# link to libVorbis, KArchive, KWidgetsAddons
 target_link_libraries(stopmotion
-  PUBLIC LibXml2::LibXml2)
-# link to libVorbis, libarchive
-target_link_libraries(stopmotion
-  PUBLIC
-  ${VORBISFILE_LIBRARY_PATH}
-  LibArchive::LibArchive
+  PRIVATE
+  PkgConfig::VorbisFile
+  KF6::Archive
+  KF6::WidgetsAddons
   )
 
+if(LibGPhoto2_FOUND)
+  target_sources(stopmotion PRIVATE src/technical/grabber/gphotograbber.cpp)
+  target_compile_definitions(stopmotion PRIVATE HAVE_GPHOTO2)
+  target_link_libraries(stopmotion PRIVATE PkgConfig::LibGPhoto2)
+endif()
+
 target_include_directories(stopmotion
-  PUBLIC
+  PRIVATE
   .
   src
   src/domain
@@ -190,20 +237,23 @@ target_include_directories(stopmotion
 ###
 # handle installation
 ###
-include(GNUInstallDirs)
-
-install(TARGETS stopmotion
-  RUNTIME
-  DESTINATION ${CMAKE_INSTALL_FULL_BINDIR})
-install(FILES stopmotion.desktop
-  DESTINATION ${CMAKE_INSTALL_FULL_DATADIR}/applications)
+install(TARGETS stopmotion ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+install(FILES org.kde.stopmotion.desktop
+  DESTINATION ${KDE_INSTALL_APPDIR})
+install(FILES org.kde.stopmotion.metainfo.xml
+  DESTINATION ${KDE_INSTALL_METAINFODIR})
 install(FILES graphics/stopmotion.png
-  DESTINATION ${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor/32x32/apps)
+  DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/32x32/apps)
 install(FILES graphics/stopmotion.svg
-  DESTINATION ${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor/scalable/apps)
+  DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/scalable/apps)
+ecm_qt_install_logging_categories(
+  EXPORT STOPMOTION
+  FILE stopmotion.categories
+  DESTINATION ${KDE_INSTALL_LOGGINGCATEGORIESDIR}
+  )
 install(FILES ${QM_FILES}
-  DESTINATION ${CMAKE_INSTALL_FULL_DATADIR}/stopmotion/translations)
+  DESTINATION ${STOPMOTION_TRANSLATIONS_INSTALL_DIR})
 install(FILES stopmotion.1
-  DESTINATION ${CMAKE_INSTALL_FULL_MANDIR}/man1)
+  DESTINATION ${KDE_INSTALL_MANDIR}/man1)
 install(DIRECTORY manual
-  DESTINATION ${CMAKE_INSTALL_FULL_DOCDIR})
+  DESTINATION ${STOPMOTION_DOC_INSTALL_DIR})

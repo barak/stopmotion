@@ -1,22 +1,8 @@
-/***************************************************************************
- *   Copyright (C) 2005-2008 by Bjoern Erik Nilsen & Fredrik Berg Kjoelstad*
- *   bjoern.nilsen@bjoernen.com & fredrikbk@hotmail.com                    *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2008 Bjoern Erik Nilsen <bjoern.nilsen@bjoernen.com>
+ * SPDX-FileCopyrightText: 2005-2008 Fredrik Berg Kjoelstad <fredrikbk@hotmail.com>
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef SOUNDHANDLER_H
 #define SOUNDHANDLER_H
 
@@ -25,6 +11,7 @@
 #include <QObject>
 #include <QStatusBar>
 #include <QListWidget>
+#include <QString>
 
 class FrameBar;
 
@@ -43,9 +30,9 @@ public:
 	 * @param homeDir the home directory of the user.
 	 * @param name the name of the soundhandler
 	 */
-	SoundHandler ( QObject *parent = 0, QStatusBar *sb = 0,
-			const FrameBar* frameBar = 0, const char* homeDir = 0,
-			const char *name = 0 );
+	explicit SoundHandler ( QObject *parent = nullptr, QStatusBar *sb = nullptr,
+			const FrameBar* frameBar = nullptr, const QString& homeDir = QString(),
+			const char *name = nullptr );
 	
 	/**
 	 * Add the soundsList to the handler so that it can be cleared and filled as
@@ -53,9 +40,9 @@ public:
 	 * @param soundsList the listbox to add to the handler.
 	 */
 	//void setSoundsList(Q3ListBox *soundsList);
-	void setSoundsList(QListWidget *soundsList);
+	void setSoundsList(QListWidget *list);
 	
-public slots:
+public Q_SLOTS:
 
 	/**
 	 * Attaches a sound to a frame in the animation.
@@ -75,7 +62,7 @@ public slots:
 private:
 	QStatusBar *statusBar;
 	const FrameBar* frameBar;
-	const char* homeDir;
+	QString homeDir;
 	//Q3ListBox *soundsList;
 	QListWidget *soundsList;
 };

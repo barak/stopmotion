@@ -1,26 +1,11 @@
-/***************************************************************************
- *   Copyright (C) 2013 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "commandaddsound.h"
 
-#include <assert.h>
+#include <cassert>
 #include <memory>
 #include <string>
 
@@ -35,24 +20,21 @@ class ErrorHandler;
 
 CommandAddSound::CommandAddSound(AnimationImpl& model, int32_t scene, int32_t frame,
 		int32_t soundNumber)
-	: sv(model), sc(scene), fr(frame), index(soundNumber),
-	  snd(0) {
+	: sv(model), sc(scene), fr(frame), index(soundNumber) {
 }
 
 CommandAddSound::~CommandAddSound() {
-	delete snd;
 }
 
-void CommandAddSound::setSound(Sound* sound) {
+void CommandAddSound::setSound(std::unique_ptr<Sound> sound) {
 	assert(!snd);
-	snd = sound;
+	snd = std::move(sound);
 }
 
 Command* CommandAddSound::execute() {
 	std::unique_ptr<CommandRemoveSound>
 			inv(new CommandRemoveSound(sv, sc, fr, index));
-	sv.addSound(sc, fr, index, snd);
-	snd = 0;
+	sv.addSound(sc, fr, index, std::move(snd));
 	delete this;
 	return inv.release();
 };
@@ -70,11 +52,11 @@ CommandAddSoundFactory::~CommandAddSoundFactory() {
 Command* CommandAddSoundFactory::create(Parameters& ps, ErrorHandler& e) {
 	int sceneCount = sv.sceneCount();
 	if (sceneCount == 0)
-		return 0;
+		return nullptr;
 	int32_t sc = ps.getInteger(0, sceneCount - 1);
 	int frameCount = sv.frameCount(sc);
 	if (frameCount == 0)
-		return 0;
+		return nullptr;
 	int32_t fr = ps.getInteger(0, frameCount - 1);
 	int32_t index = ps.getInteger(0, sv.soundCount(sc, fr));
 	std::string filename;
@@ -85,7 +67,7 @@ Command* CommandAddSoundFactory::create(Parameters& ps, ErrorHandler& e) {
 	sound->setName(humanName);
 	std::unique_ptr<CommandAddSound> r(new CommandAddSound(sv, sc, fr, index));
 	Sound* soundCopy = sound.get();
-	r->setSound(sound.release());
+	r->setSound(std::move(sound));
 	WorkspaceFile wf(filename.c_str());
 	soundCopy->open(wf, e);
 	return r.release();

@@ -1,83 +1,75 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "qtfrontend.h"
 
 #include "frontends/frontend.h"
 #include "src/application/externalcommand.h"
 #include "src/presentation/frontends/qtfrontend/mainwindowgui.h"
 #include "src/foundation/preferencestool.h"
-#include "src/foundation/logger.h"
+#include "stopmotion_debug.h"
 #include "src/foundation/uiexception.h"
 #include "src/domain/animation/workspacefile.h"
 #include "src/domain/domainfacade.h"
 
 #include <QApplication>
 #include <QLabel>
-#include <QMessageBox>
+#include <KMessageBox>
+#include <QCoreApplication>
+#include <KGuiItem>
+#include <KStandardGuiItem>
 #include <QProgressDialog>
 #include <QProgressBar>
 #include <QRegularExpression>
 #include <QStatusBar>
 #include <QTimer>
 
+#include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <unistd.h>
-#include <stdio.h>
-#include <assert.h>
+#include <cstdio>
+#include <cassert>
 #include <string>
 
-const char* QtFrontend::VERSION = "0.9.0";
+const char* QtFrontend::VERSION = STOPMOTION_VERSION;
 
 QtFrontend::QtFrontend(int &argc, char **argv) {
 	stApp = new QApplication(argc, argv);
+	QApplication::setDesktopFileName(QStringLiteral("org.kde.stopmotion"));
 
 	mw = new MainWindowGUI(stApp);
-	mw->setWindowTitle("Stopmotion");
+	mw->setWindowTitle(QStringLiteral("Stopmotion"));
 	mw->showMaximized();
 
 	try {
 		initializePreferences();
 		PreferencesTool::get()->flush();
 	} catch (UiException& ex) {
-		DomainFacade::getFacade()->getFrontend()->handleException(ex);
+		// the frontend is not registered yet
+		handleException(ex);
 	}
 
 	mw->ConstructUI();
 
-	progressDialog = 0;
-	progressBar = 0;
-	infoText = 0;
-	timer = 0;
+	progressDialog = nullptr;
+	progressBar = nullptr;
+	infoText = nullptr;
+	timer = nullptr;
 }
 
 
 QtFrontend::~QtFrontend() {
 	delete mw;
-	mw = 0;
+	mw = nullptr;
 	delete stApp;
-	stApp = 0;
+	stApp = nullptr;
 }
 
 
 int QtFrontend::run(int, char **) {
-	stApp->connect( stApp, SIGNAL(lastWindowClosed()), stApp, SLOT(quit()) );
+	QObject::connect( stApp, &QGuiApplication::lastWindowClosed, stApp, &QCoreApplication::quit );
 	return stApp->exec();
 }
 
@@ -112,7 +104,7 @@ void QtFrontend::showProgress(ProgressMessage message, int numOperations) {
 		mw->statusBar()->addWidget(infoText);
 		mw->statusBar()->addWidget(progressBar);
 		timer = new QTimer();
-		connect( timer, SIGNAL( timeout() ), this, SLOT( updateProgressBar() ) );
+		connect( timer, &QTimer::timeout, this, &QtFrontend::updateProgressBar );
         timer->start(10);
 	}
 }
@@ -122,18 +114,18 @@ void QtFrontend::hideProgress() {
 	if (progressDialog) {
 		progressDialog->hide();
 		delete progressDialog;
-		progressDialog = NULL;
+		progressDialog = nullptr;
 	} else if (progressBar) {
 		timer->stop();
 		progressBar->hide();
 		mw->statusBar()->removeWidget(progressBar);
 		mw->statusBar()->removeWidget(infoText);
 		delete progressBar;
-		progressBar = NULL;
+		progressBar = nullptr;
 		delete infoText;
-		infoText = NULL;
+		infoText = nullptr;
 		delete timer;
-		timer = NULL;
+		timer = nullptr;
 	}
 }
 
@@ -145,9 +137,9 @@ void QtFrontend::updateProgress(int numOperationsDone) {
 }
 
 
-void QtFrontend::setProgressInfo(const char *infoText) {
+void QtFrontend::setProgressInfo(const char *text) {
 	if (progressDialog) {
-		progressDialog->setLabelText(infoText);
+		progressDialog->setLabelText(QString::fromUtf8(text));
 	}
 }
 
@@ -191,18 +183,19 @@ bool QtFrontend::loadPreferencesFrom(PreferencesTool* prefs, const char* path) {
 			// not worth keeping a file this small
 			return false;
 		}
-		QMessageBox::StandardButton ret = QMessageBox::question(0,
-				tr("Lose corrupt file"),
-				tr("The file %1 seems to be corrupt, it's contents will be lost if you continue. Do you want to continue?").arg(path),
-				QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-		if (ret == QMessageBox::No)
+		const KMessageBox::ButtonCode ret = KMessageBox::warningContinueCancel(nullptr,
+				tr("The file %1 seems to be corrupt, it's contents will be lost if you continue. Do you want to continue?").arg(QString::fromLocal8Bit(path)),
+				tr("Lose corrupt file"), KStandardGuiItem::cont(),
+				KStandardGuiItem::cancel(), QString(),
+				KMessageBox::Notify | KMessageBox::Dangerous);
+		if (ret != KMessageBox::Continue)
 			throw CriticalError();
 	}
 	return false;
 }
 
 void QtFrontend::initializePreferences() {
-	Logger::get().logDebug("Loading preferencestool");
+	qCDebug(STOPMOTION_LOG, "Loading preferencestool");
 
 	PreferencesTool *prefs = PreferencesTool::get();
 	WorkspaceFile preferencesFile(WorkspaceFile::preferencesFile);
@@ -214,11 +207,11 @@ void QtFrontend::initializePreferences() {
 	bool oldIsDirty = true;
 	if (!loadPreferencesFrom(prefs, preferencesFile.path())) {
 		dirty = true;
-		Logger::get().logWarning("Did not load new prefs");
+		qCWarning(STOPMOTION_LOG, "Did not load new prefs");
 		if (loadPreferencesFrom(prefs, oldPrefsFile.path())) {
 			oldIsDirty = false;
 		} else {
-			Logger::get().logWarning("Did not load old prefs");
+			qCWarning(STOPMOTION_LOG, "Did not load old prefs");
 			prefs->setDefaultPreferences(VERSION);
 			setDefaultPreferences(prefs);
 		}
@@ -226,10 +219,11 @@ void QtFrontend::initializePreferences() {
 	if (!prefs->isVersion(VERSION)) {
 		bool useNewPrefsFile = askQuestion(Frontend::useNewerPreferences);
 		if (useNewPrefsFile) {
-			// copy to old
-			prefs->setSavePath(preferencesFile.path(), oldIsDirty);
+			// keep the old preferences in the .OLD file
+			prefs->setSavePath(oldPrefsFile.path(), oldIsDirty);
 			prefs->flush();
-			// Create new default preferences
+			// Create new default preferences, including the new version
+			prefs->setDefaultPreferences(VERSION);
 			setDefaultPreferences(prefs);
 		} else {
 			// Use and update old preferences
@@ -243,9 +237,46 @@ void QtFrontend::initializePreferences() {
 }
 
 
+namespace {
+struct DefaultEncoder {
+	const char* name;
+	const char* description;
+	const char* command;
+};
+
+// $AUDIOFILE holds the sounds of the animation
+const DefaultEncoder defaultEncoders[] = {
+	{
+		"ffmpeg H.264",
+		QT_TRANSLATE_NOOP("QtFrontend", "Exports to H.264 video with sound"),
+		// H.264 needs an even width and height
+		"ffmpeg -y -framerate $FRAMERATE -i \"$IMAGEPATH/%06d.jpg\" -i \"$AUDIOFILE\" "
+		"-vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2\" -c:v libx264 -crf 18 -pix_fmt yuv420p "
+		"-c:a aac -b:a 192k \"$VIDEOFILE\""
+	},
+	{
+		"ffmpeg MPEG-4",
+		QT_TRANSLATE_NOOP("QtFrontend", "Exports to MPEG-4 video with sound"),
+		"ffmpeg -y -framerate $FRAMERATE -i \"$IMAGEPATH/%06d.jpg\" -i \"$AUDIOFILE\" "
+		"-c:v mpeg4 -q:v 2 -c:a aac -b:a 192k \"$VIDEOFILE\""
+	}
+};
+
+void setEncoder(PreferencesTool* prefs, int index, const DefaultEncoder& e) {
+	auto key = [index](const char* name) {
+		return QStringLiteral("%1%2").arg(QLatin1String(name)).arg(index).toUtf8();
+	};
+	prefs->setPreference(key("encoderName").constData(), e.name);
+	prefs->setPreference(key("encoderDescription").constData(),
+			QCoreApplication::translate("QtFrontend", e.description).toUtf8().constData());
+	prefs->setPreference(key("startEncoder").constData(), e.command);
+	prefs->setPreference(key("stopEncoder").constData(), "");
+}
+}
+
 void QtFrontend::setDefaultPreferences(PreferencesTool *prefs) {
-	assert(prefs != NULL);
-	Logger::get().logDebug("Setting default preferences");
+	assert(prefs != nullptr);
+	qCDebug(STOPMOTION_LOG, "Setting default preferences");
 
 	// Default import options ------------------------------------------------
 	prefs->setPreference("numberofimports", 5);
@@ -301,51 +332,11 @@ void QtFrontend::setDefaultPreferences(PreferencesTool *prefs) {
 	// -----------------------------------------------------------------------
 
 	// Default export options ------------------------------------------------
-	prefs->setPreference("numEncoders", 5);
-	prefs->setPreference("activeEncoder", 3);
-
-	// Default export option 1
-	prefs->setPreference("encoderName0", "mencoder");
-	prefs->setPreference("encoderDescription0",
-			tr("Exports from jpeg images to mpeg1 video").toUtf8().constData());
-	prefs->setPreference("startEncoder0",
-			"mencoder \"mf://$IMAGEPATH/*.jpg\" -mf w=640:h=480:fps=$FRAMERATE:type=jpg "
-			"-ovc lavc -lavcopts vcodec=mpeg1video -oac copy -o \"$VIDEOFILE\"");
-	prefs->setPreference("stopEncoder0", "");
-
-	// Default export option 2
-	prefs->setPreference("encoderName1", "mencoder");
-	prefs->setPreference("encoderDescription1",
-			tr("Exports from jpeg images to mpeg2 video").toUtf8().constData());
-	prefs->setPreference("startEncoder1",
-			"mencoder \"mf://$IMAGEPATH/*.jpg\" -mf w=640:h=480:fps=$FRAMERATE:type=jpg "
-			"-ovc lavc -lavcopts vcodec=mpeg2video -oac copy -o \"$VIDEOFILE\"");
-	prefs->setPreference("stopEncoder1", "");
-
-	// Default export option 3
-	prefs->setPreference("encoderName2", "mencoder");
-	prefs->setPreference("encoderDescription2",
-			tr("Exports from jpeg images to mpeg4 video").toUtf8().constData());
-	prefs->setPreference("startEncoder2",
-			"mencoder -ovc lavc -lavcopts vcodec=msmpeg4v2:vpass=1:$opt -mf type=jpg:fps=$FRAMERATE "
-			"-o \"$VIDEOFILE\" \"mf://$IMAGEPATH/*.jpg\"");
-	prefs->setPreference("stopEncoder2", "");
-
-	// Default export option 4
-	prefs->setPreference("encoderName3", "avconv");
-	prefs->setPreference("encoderDescription3",
-			tr("Exports from jpeg images to mpeg4 video").toUtf8().constData());
-	prefs->setPreference("startEncoder3",
-			"avconv -y -r $FRAMERATE -i \"$IMAGEPATH/%06d.jpg\" -b 6000 \"$VIDEOFILE\"");
-	prefs->setPreference("stopEncoder3", "");
-
-	// Default export option 5 -- ffmpeg
-	prefs->setPreference("encoderName4", "ffmpeg");
-	prefs->setPreference("encoderDescription4",
-			tr("Exports from jpeg images to mpeg4 video").toUtf8().constData());
-	prefs->setPreference("startEncoder4",
-			"ffmpeg -y -framerate $FRAMERATE -i \"$IMAGEPATH/%06d.jpg\" -codec:v mpeg4 -b:v 6k \"$VIDEOFILE\"");
-	prefs->setPreference("stopEncoder4", "");
+	const int count = static_cast<int>(std::size(defaultEncoders));
+	prefs->setPreference("numEncoders", count);
+	prefs->setPreference("activeEncoder", 0);
+	for (int i = 0; i != count; ++i)
+		setEncoder(prefs, i, defaultEncoders[i]);
 }
 
 void QtFrontend::handleException(UiException& e) {
@@ -354,32 +345,28 @@ void QtFrontend::handleException(UiException& e) {
 	case UiException::IsWarning:
 		switch (e.warning()) {
 		case UiException::unsupportedImageType:
-			QMessageBox::warning(0, tr("Unsupported image file type"),
-					tr("Only JPeg image files can be added to the animation"));
+			KMessageBox::error(nullptr,
+					tr("Only JPEG image files can be added to the animation"), tr("Unsupported image file type"));
 			return;
 		case UiException::invalidAudioFormat:
-			QMessageBox::warning(0, tr("The selected audio file could not be loaded"),
-					tr("Perhaps it is corrupt."));
+			KMessageBox::error(nullptr,
+					tr("Perhaps it is corrupt."), tr("The selected audio file could not be loaded"));
 			return;
 		case UiException::couldNotOpenFile:
-			QMessageBox::warning(0,
-					tr("Cannot open the selected file for reading"),
-					tr("The file %1 could not be opened").arg(e.string()));
+			KMessageBox::error(nullptr,
+					tr("The file %1 could not be opened").arg(e.string()), tr("Cannot open the selected file for reading"));
 			return;
 		case UiException::failedToCopyFilesToWorkspace:
-			QMessageBox::warning(0,
-					tr("Could not copy file to workspace"),
-					tr("Failed to copy the following files to the workspace (~/.stopmotion): %1").arg(e.string()));
+			KMessageBox::error(nullptr,
+					tr("Failed to copy the following files to the workspace (~/.stopmotion): %1").arg(e.string()), tr("Could not copy file to workspace"));
 			return;
 		case UiException::failedToInitializeAudioDriver:
-			QMessageBox::warning(0,
-					tr("Failed to initialize audio driver"),
-					tr("Sound will not work until this is corrected"));
+			KMessageBox::error(nullptr,
+					tr("Sound will not work until this is corrected"), tr("Failed to initialize audio driver"));
 			break;
 		case UiException::failedToWriteToPreferencesFile:
-			QMessageBox::warning(0,
-					tr("Failed to write preferences"),
-					tr("Could not write preferences to file: %1").arg(e.string()));
+			KMessageBox::error(nullptr,
+					tr("Could not write preferences to file: %1").arg(e.string()), tr("Failed to write preferences"));
 			break;
 		default:
 			unhandled = true;
@@ -387,45 +374,43 @@ void QtFrontend::handleException(UiException& e) {
 		}
 		break;
 	case UiException::failedToGetExclusiveLock:
-		QMessageBox::critical(0,
-				tr("Stopmotion cannot be started."),
-				tr("Failed to get exclusive lock on command.log. Perhaps Stopmotion is already running."));
+		KMessageBox::error(nullptr,
+				tr("Failed to get exclusive lock on command.log. Perhaps Stopmotion is already running."), tr("Stopmotion cannot be started."));
 		break;
 	case UiException::preferencesFileUnreadable:
-		QMessageBox::critical(0,
-				tr("Preferences file cannot be read"),
-				tr("Preferences file %1 is unreadable. Please correct this and try again.").arg(e.string()));
+		KMessageBox::error(nullptr,
+				tr("Preferences file %1 is unreadable. Please correct this and try again.").arg(e.string()), tr("Preferences file cannot be read"));
 		break;
 	case UiException::preferencesFileMalformed:
-		QMessageBox::critical(0,
-				tr("Preferences file cannot be read"),
-				tr("Preferences file %1 is not a valid XML preferences file. Please correct this or delete the file and try again.").arg(e.string()));
+		KMessageBox::error(nullptr,
+				tr("Preferences file %1 is not a valid XML preferences file. Please correct this or delete the file and try again.").arg(e.string()), tr("Preferences file cannot be read"));
 		break;
 	case UiException::ArbitraryError:
-		QMessageBox::critical(0, tr("Fatal"), e.what());
+		KMessageBox::error(nullptr, QString::fromLocal8Bit(e.what()), tr("Fatal"));
 		break;
 	default:
 		unhandled = true;
 		break;
 	}
 	if (unhandled) {
-		QMessageBox::critical(0,
-				tr("Stopmotion threw an exception it could not handle."),
-				tr("Please raise a bug report."));
+		KMessageBox::error(nullptr,
+				tr("Please raise a bug report."), tr("Stopmotion threw an exception it could not handle."));
 		throw CriticalError();
 	}
 }
 
 void QtFrontend::reportWarning(const char *message) {
-	QMessageBox::warning(0, tr("Warning"), message);
+	KMessageBox::error(nullptr, QString::fromUtf8(message), tr("Warning"));
 }
 
 void QtFrontend::updateOldPreferences(PreferencesTool *prefs) {
 	// Replace all occurrences of '(DEFAULTPATH)' with '$IMAGEFILE'  (version 0.3 and 0.4)
 	// Replace all occurrences of '/dev/xxx' with $VIDEODEVICE (version < 0.7)
+	static const QRegularExpression videoDevice(
+			QStringLiteral("/dev/(v4l/){0,1}video[0-9]{0,1}"));
 	int numImports = prefs->getPreference("numberofimports", 1);
 	for (int i = 0; i < numImports; ++i) {
-		Preference startPref(QString("importstartdaemon%1")
+		Preference startPref(QStringLiteral("importstartdaemon%1")
 				.arg(i).toUtf8().constData(), "");
 		std::string start(startPref.get());
 		int index = start.find("(DEFAULTPATH)");
@@ -433,13 +418,12 @@ void QtFrontend::updateOldPreferences(PreferencesTool *prefs) {
 			start.replace(index, (int) strlen("(DEFAULTPATH)"),
 					std::string("$IMAGEFILE"));
 		}
-		QString s(start.c_str());
-		s.replace( QRegularExpression("/dev/(v4l/){0,1}video[0-9]{0,1}"),
-				QString("$VIDEODEVICE") );
-		prefs->setPreference( QString("importstartdaemon%1")
+		QString s = QString::fromStdString(start);
+		s.replace( videoDevice, QStringLiteral("$VIDEODEVICE") );
+		prefs->setPreference( QStringLiteral("importstartdaemon%1")
 				.arg(i).toUtf8().constData(), s.toUtf8().constData());
 
-		Preference prepollPref(QString("importprepoll%1")
+		Preference prepollPref(QStringLiteral("importprepoll%1")
 				.arg(i).toUtf8().constData(), "");
 		std::string prepoll(prepollPref.get());
 		index = prepoll.find("(DEFAULTPATH)");
@@ -447,9 +431,50 @@ void QtFrontend::updateOldPreferences(PreferencesTool *prefs) {
 			prepoll.replace(index, (int) strlen("(DEFAULTPATH)"),
 					std::string("$IMAGEFILE"));
 		}
-		QString ss(prepoll.c_str());
-		ss.replace( QRegularExpression("/dev/(v4l/){0,1}video[0-9]{0,1}"), QString("$VIDEODEVICE") );
-		prefs->setPreference( QString("importprepoll%1").arg(i).toUtf8().constData(), ss.toUtf8().constData());
+		QString ss = QString::fromStdString(prepoll);
+		ss.replace( videoDevice, QStringLiteral("$VIDEODEVICE") );
+		prefs->setPreference( QStringLiteral("importprepoll%1").arg(i).toUtf8().constData(), ss.toUtf8().constData());
+	}
+
+	auto startCommand = [](int i) {
+		Preference start(QStringLiteral("startEncoder%1").arg(i).toUtf8().constData(), "");
+		return QString::fromUtf8(start.get());
+	};
+	int numEncoders = std::max(prefs->getPreference("numEncoders", 0), 0);
+	// the former default asked for an impossible bit rate of 6 kbit/s
+	const QString oldFfmpeg = QStringLiteral("ffmpeg -y -framerate $FRAMERATE -i "
+			"\"$IMAGEPATH/%06d.jpg\" -codec:v mpeg4 -b:v 6k \"$VIDEOFILE\"");
+	for (int i = 0; i != numEncoders; ++i) {
+		if (startCommand(i) == oldFfmpeg) {
+			QString command = oldFfmpeg;
+			command.replace(QLatin1String("-b:v 6k"), QLatin1String("-q:v 2"));
+			prefs->setPreference(QStringLiteral("startEncoder%1").arg(i).toUtf8().constData(),
+					command.toUtf8().constData());
+		}
+	}
+
+	// add the current default entries, which export the sounds, too
+	int h264 = -1;
+	for (const DefaultEncoder& e : defaultEncoders) {
+		int found = -1;
+		for (int i = 0; i != numEncoders && found < 0; ++i) {
+			if (startCommand(i) == QLatin1String(e.command))
+				found = i;
+		}
+		if (found < 0) {
+			setEncoder(prefs, numEncoders, e);
+			found = numEncoders++;
+		}
+		if (h264 < 0)
+			h264 = found;
+	}
+	prefs->setPreference("numEncoders", numEncoders);
+
+	// avconv is not developed any more; use ffmpeg with H.264 instead
+	const int active = prefs->getPreference("activeEncoder", -1);
+	if (0 <= active && active < numEncoders
+			&& startCommand(active).startsWith(QLatin1String("avconv "))) {
+		prefs->setPreference("activeEncoder", h264);
 	}
 }
 
@@ -464,10 +489,12 @@ bool QtFrontend::askQuestion(Question question) {
 				"will be saved in ~/.stopmotion/preferences.xml.OLD)");
 		break;
 	}
-	QMessageBox::StandardButton ret = QMessageBox::question(0,
-			tr("Question"), text,
-			QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-	return ret == QMessageBox::Yes;
+	// the old preferences stay the default
+	const KMessageBox::ButtonCode ret = KMessageBox::questionTwoActions(nullptr,
+			text, tr("Question"), KGuiItem(tr("Use New Preferences")),
+			KGuiItem(tr("Keep Old Preferences")), QString(),
+			KMessageBox::Notify | KMessageBox::Dangerous);
+	return ret == KMessageBox::PrimaryAction;
 }
 
 

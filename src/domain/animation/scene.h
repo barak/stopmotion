@@ -1,27 +1,14 @@
-/***************************************************************************
- *   Copyright (C) 2005-2013 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef SCENE_H
 #define SCENE_H
 
 #include "src/config.h"
 
+#include <memory>
+#include <string>
 #include <exception>
 #include <vector>
 
@@ -33,7 +20,7 @@ class WorkspaceFile;
 class FrameOutOfRangeException : public std::exception {
 public:
 	FrameOutOfRangeException();
-    const char* what() const throw();
+    const char* what() const noexcept override;
 };
 
 /**
@@ -43,6 +30,8 @@ public:
  */
 class Scene {
 public:
+	Scene(const Scene&) = delete;
+	Scene& operator=(const Scene&) = delete;
 	/**
 	 * Initializes the scene
 	 */
@@ -69,9 +58,9 @@ public:
 	/**
 	 * Removes a frame from the scene.
 	 * @param frame The frame to remove.
-	 * @return The removed frame. Ownership is returned.
+	 * @return The removed frame.
 	 */
-	Frame* removeFrame(int frame);
+	std::unique_ptr<Frame> removeFrame(int frame);
 
 	/**
 	 * Removes frames from the animation.
@@ -80,7 +69,7 @@ public:
 	 * @param [out] out The removed frames.
 	 */
 	void removeFrames(int frame, int count,
-			std::vector<Frame*>& out);
+			std::vector<std::unique_ptr<Frame>>& out);
 
 	/**
 	 * Moves the frames at the positions from fromFrame to toFrame (inclusive)
@@ -106,14 +95,14 @@ public:
 	 * @param index The index at which to add the frame. Must be between
 	 * 0 and @code{.cpp} getSize() @endcode inclusive.
 	 */
-	void addFrame(Frame* f, int index);
+	void addFrame(std::unique_ptr<Frame>&& f, int index);
 
 	/**
 	 * Adds frames to the scene.
 	 * @param where Frame index to add the new frames.
 	 * @param fs The frames to add.
 	 */
-	void addFrames(int where, const std::vector<Frame*>& fs);
+	void addFrames(int where, std::vector<std::unique_ptr<Frame>>& fs);
 
 	/**
 	 * Reserves space for @a count more frames to be added without the risk of
@@ -136,7 +125,7 @@ public:
 	 * Adds an already saved frame.
 	 * @param f the frame to add
 	 */
-	void addSavedFrame(Frame *f);
+	void addSavedFrame(std::unique_ptr<Frame>&& f);
 
 	/**
 	 * Adds the sound in the file filename to the end of the sounds in the
@@ -154,15 +143,16 @@ public:
 	 * @param soundNumber Index that the sound is to have.
 	 * @param sound The sound to add.
 	 */
-	void addSound(int frameNumber, int soundNumber, Sound* sound);
+	void addSound(int frameNumber, int soundNumber,
+			std::unique_ptr<Sound>&& sound);
 
 	/**
 	 * Removes a sound from the specified frame.
 	 * @param frameNumber The frame from which to remove the sound.
 	 * @param index Which sound to remove.
-	 * @return The removed sound. Ownership is passed.
+	 * @return The removed sound.
 	 */
-	Sound* removeSound(int frameNumber, int index);
+	std::unique_ptr<Sound> removeSound(int frameNumber, int index);
 
 	/**
 	 * Gets a sound from a frame.
@@ -190,13 +180,11 @@ public:
 	 * to soundName
 	 * @param frameNumber Index of the frame.
 	 * @param soundNumber the number of the sound to change the name of.
-	 * @param soundName the new name of the sound. Ownership is passed; must
-	 * have been allocated with new char[].
-	 * @return The old name for this sound. Ownership is returned; must be
-	 * freed with delete[].
+	 * @param soundName the new name of the sound.
+	 * @return The old name for this sound.
 	 */
-	const char* setSoundName(int frameNumber, int soundNumber,
-			const char* soundName);
+	std::string setSoundName(int frameNumber, int soundNumber,
+			std::string soundName);
 
 	/**
 	 * Retrieves the name of the sound at index soundNumber in the specified
@@ -214,7 +202,7 @@ public:
 	void accept(FileNameVisitor& v) const;
 
 private:
-	typedef std::vector<Frame*> FrameVector;
+	using FrameVector = std::vector<std::unique_ptr<Frame>>;
 	FrameVector frames;
 };
 

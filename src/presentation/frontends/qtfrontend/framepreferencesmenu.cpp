@@ -1,22 +1,8 @@
-/***************************************************************************
- *   Copyright (C) 2005-2008 by Bjoern Erik Nilsen & Fredrik Berg Kjoelstad*
- *   bjoern.nilsen@bjoernen.com & fredrikbk@hotmail.com                    *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2008 Bjoern Erik Nilsen <bjoern.nilsen@bjoernen.com>
+ * SPDX-FileCopyrightText: 2005-2008 Fredrik Berg Kjoelstad <fredrikbk@hotmail.com>
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "src/presentation/frontends/qtfrontend/framepreferencesmenu.h"
 
 #include "src/domain/domainfacade.h"
@@ -33,13 +19,13 @@ FramePreferencesMenu::FramePreferencesMenu( QWidget * parent,
 		SoundHandler *soundHandler, const FrameBar* fb, const char * name )
 	: MenuFrame(parent, name), soundHandler(soundHandler),
 	  frameBar(fb) {
-	soundsList = 0;
-	soundsLabel = 0;
-	closeButton = 0;
-	addSoundButton = 0;
-	removeSoundsButton = 0;
-	changeNameButton = 0;
-	grid = 0;
+	soundsList = nullptr;
+	soundsLabel = nullptr;
+	closeButton = nullptr;
+	addSoundButton = nullptr;
+	removeSoundsButton = nullptr;
+	changeNameButton = nullptr;
+	grid = nullptr;
 	
 	this->setFrameStyle(QFrame::StyledPanel | QFrame::Sunken);
 	grid = new QGridLayout;
@@ -49,23 +35,23 @@ FramePreferencesMenu::FramePreferencesMenu( QWidget * parent,
 	addSoundButton = new QPushButton;
 	addSoundButton->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
 	addSoundButton->setFocusPolicy( Qt::NoFocus );
-	connect( addSoundButton, SIGNAL( clicked() ), soundHandler, SLOT( addSound() ) );
+	connect( addSoundButton, &QAbstractButton::clicked, soundHandler, &SoundHandler::addSound );
 	
 	removeSoundsButton = new QPushButton;
 	removeSoundsButton->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
 	removeSoundsButton->setFocusPolicy( Qt::NoFocus );
-	connect( removeSoundsButton, SIGNAL( clicked() ), soundHandler, SLOT( removeSound() ) );
+	connect( removeSoundsButton, &QAbstractButton::clicked, soundHandler, &SoundHandler::removeSound );
 			
 	changeNameButton = new QPushButton;
 	changeNameButton->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
 	changeNameButton->setFocusPolicy( Qt::NoFocus );
-	connect( changeNameButton, SIGNAL( clicked() ), soundHandler, SLOT( setSoundName() ) );
+	connect( changeNameButton, &QAbstractButton::clicked, soundHandler, &SoundHandler::setSoundName );
 	
 	closeButton = new QPushButton;
 	closeButton->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Maximum);
 	closeButton->setIcon(QPixmap(closeicon));
 	closeButton->setFlat(true);
-	connect(closeButton, SIGNAL(clicked()),this, SLOT(close()) );
+	connect(closeButton, &QAbstractButton::clicked, this, &FramePreferencesMenu::close );
 	
 	soundsLabel = new QLabel;
 	soundsList = new QListWidget;
@@ -90,14 +76,14 @@ void FramePreferencesMenu::open() {
 	soundsList->clear();
 	int activeFrame = frameBar->getActiveFrame();
 	int activeScene = frameBar->getActiveScene();
-	DomainFacade* facade = DomainFacade::getFacade();
+	const DomainFacade* facade = DomainFacade::getFacade();
 	int numSounds = facade->getNumberOfSounds(activeScene,
 					activeFrame);
 	for (int i = 0; i < numSounds; ++i) {
 		const char* soundName = facade->getSoundName(
 				activeScene, activeFrame, i);
 		if (soundName)
-			soundsList->addItem(new QListWidgetItem(soundName));
+			soundsList->addItem(new QListWidgetItem(QString::fromUtf8(soundName)));
 	}
 	show();
 }
@@ -105,7 +91,7 @@ void FramePreferencesMenu::open() {
 
 void FramePreferencesMenu::close()
 {
-	MenuFrame::close((QWidget*)parent());
+	MenuFrame::close(parentWidget());
 }
 
 

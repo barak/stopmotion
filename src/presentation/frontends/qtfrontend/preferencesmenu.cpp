@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "preferencesmenu.h"
 
 #include <QPushButton>
@@ -36,18 +21,18 @@
 PreferencesMenu::PreferencesMenu(QWidget *parent) 
 		: QDialog(parent, Qt::Dialog)
 {
-	importVideoTab = 0;
-	exportVideoTab = 0;
-	videoDeviceTab = 0;
+	importVideoTab = nullptr;
+	exportVideoTab = nullptr;
+	videoDeviceTab = nullptr;
 	tabWidget = new QTabWidget;
 
 	applyButton = new QPushButton(tr("Apply"), this);
 	applyButton->setDefault(true);
-	connect(applyButton, SIGNAL(clicked()), this, SLOT(apply()));
+	connect(applyButton, &QAbstractButton::clicked, this, &PreferencesMenu::apply);
 
 	closeButton = new QPushButton(tr("Close"), this);
 	closeButton->setDefault(true);
-	connect(closeButton, SIGNAL(clicked()), this, SLOT(close()));
+	connect(closeButton, &QAbstractButton::clicked, this, &QWidget::close);
 
 	QHBoxLayout *buttonLayout = new QHBoxLayout;
 	buttonLayout->addStretch(1);

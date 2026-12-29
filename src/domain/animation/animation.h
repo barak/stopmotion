@@ -1,30 +1,16 @@
-/***************************************************************************
- *   Copyright (C) 2005-2014 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2014 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef ANIMATION_H
 #define ANIMATION_H
 
 #include "src/config.h"
 
-#include <stdint.h>
-#include <stdio.h>
+#include <cstdint>
+#include <cstdio>
 #include <exception>
+#include <memory>
 #include <vector>
 
 
@@ -47,7 +33,7 @@ class UndoRedoObserver;
 class FailedToInitializeCommandLogger : public std::exception {
 public:
 	FailedToInitializeCommandLogger();
-	const char* what() const throw();
+	const char* what() const noexcept override;
 };
 
 /**
@@ -56,6 +42,8 @@ public:
  */
 class Animation {
 public:
+	Animation(const Animation&) = delete;
+	Animation& operator=(const Animation&) = delete;
 	/**
 	 * Initializes the variables of the animation to starting values.
 	 */
@@ -78,7 +66,7 @@ public:
 	 * when something is changed in the model.
 	 * @param o the observer to be detached from the model.
 	 */
-	void detach(Observer *o);
+	void detach(const Observer *o);
 
 	/**
 	 * Registers the GUI frontend which is used to displaying and updating
@@ -96,7 +84,7 @@ public:
 	/**
 	 * Attempts to re-synch the UI after an error.
 	 */
-	void resync(std::exception& e);
+	void resync(const std::exception& e);
 	/**
 	 * Attempts to re-synch the UI after a non-critical error.
 	 */
@@ -285,7 +273,7 @@ public:
 	bool loadFromDat(const char* filename, const char* projectFilename);
 
 	/**
-	 * Opens a project.
+	 * Opens a project. If it cannot be read, the current project is kept.
 	 * @param filename the project file to open (ends with .sto)
 	 */
 	void openProject(const char *filename);
@@ -355,7 +343,7 @@ public:
 	 * @param file the Cinerella project file
 	 * @return true on success, false otherwise
 	 */
-	bool exportToCinerella(const char *file);
+	static bool exportToCinerella(const char *file);
 
 	/**
 	 * Sets the file to be used as the command log.
@@ -380,21 +368,21 @@ public:
 	void accept(FileNameVisitor& v) const;
 
 private:
-	void setScenes(const std::vector<Scene*>& sv);
+	void setScenes(std::vector<std::unique_ptr<Scene>>& sv);
 	FILE* initializeCommandLog();
 
 	/** All of the scenes in the animation. */
-	ObserverNotifier* scenes;
+	std::unique_ptr<ObserverNotifier> scenes;
 
 	/** Undo and disaster recovery. */
-	Executor* executor;
-	FileCommandLogger* logger;
+	std::unique_ptr<Executor> executor;
+	std::unique_ptr<FileCommandLogger> logger;
 
 	/** Serializer to be used on saving and loading of the project. */
-	ProjectSerializer *serializer;
+	std::unique_ptr<ProjectSerializer> serializer;
 
 	/** Audio driver that can play sound. */
-	AudioDriver *audioDriver;
+	std::unique_ptr<AudioDriver> audioDriver;
 
 	/** Variable for checking if the audio device is successfully initialized. */
 	bool isAudioDriverInitialized;

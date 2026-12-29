@@ -1,27 +1,14 @@
-/***************************************************************************
- *   Copyright (C) 2005-2013 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef FRAME_H
 #define FRAME_H
 
 #include "workspacefile.h"
 
+#include <memory>
+#include <string>
 #include <vector>
 
 class FileNameVisitor;
@@ -35,12 +22,14 @@ class AudioDriver;
  */
 class Frame {
 public:
+	Frame(const Frame&) = delete;
+	Frame& operator=(const Frame&) = delete;
 	/**
 	 * Creates a frame with the specified file for its picture.
 	 * @param file The picture for this frame. The WorkspaceFile object is
 	 * emptied by this call.
 	 */
-	Frame(WorkspaceFile& file);
+	explicit Frame(WorkspaceFile& file);
 
 	/**
 	 * Cleans up after the frame
@@ -65,7 +54,7 @@ public:
 	 * @note This is guaranteed not to fail for @c n calls after a call to
 	 * @code{.cpp} preallocateSounds(n) @endcode
 	 */
-	void addSound(int index, Sound* sound);
+	void addSound(int index, std::unique_ptr<Sound>&& sound);
 
 	/**
 	 * Allocates space for @a extra more calls to @ref addSound
@@ -79,7 +68,7 @@ public:
 	 * 0 and @code{.cpp} getNumberOfSounds() - 1 @encode
 	 * @return The sound that was removed. Ownership is returned.
 	 */
-	Sound* removeSound(int index);
+	std::unique_ptr<Sound> removeSound(int index);
 
 	/**
 	 * Returns the sound.
@@ -103,12 +92,10 @@ public:
 	 * Sets the name of the sound at index soundNumber in this frame to
 	 * soundName
 	 * @param soundNumber the number of the sound to change the name of.
-	 * @param soundName the new name of the sound. Ownership is passed; must
-	 * have been allocated with new char[].
-	 * @return The old name for this sound. Ownership is returned; must be
-	 * freed with delete[].
+	 * @param soundName the new name of the sound.
+	 * @return The old name for this sound.
 	 */
-	const char* setSoundName(int soundNumber, const char* soundName);
+	std::string setSoundName(int soundNumber, std::string soundName);
 
 	/**
 	 * Retrieves the name of the sound at index soundNumber in this frame.
@@ -151,7 +138,7 @@ private:
 
 	WorkspaceFile imagePath;
 
-	typedef std::vector<Sound*> SoundVector;
+	using SoundVector = std::vector<std::unique_ptr<Sound>>;
 
 	/** Contains the sounds belonging to this frame. */
 	SoundVector sounds;

@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2014 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2014 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef EDITMENUHANDLER_H
 #define EDITMENUHANDLER_H
 
@@ -42,17 +27,17 @@ public:
 	 * @param frameBar the frameBar containing thumbnails
 	 * @param name the name of the soundhandler
 	 */
-	EditMenuHandler( QObject *parent = 0, QStatusBar *sb = 0, FrameBar *frameBar = 0, 
-			const char *name = 0 );
+	explicit EditMenuHandler( QObject *parent = nullptr, QStatusBar *sb = nullptr, FrameBar *frameBar = nullptr,
+			const char *name = nullptr );
 	
 	
 	/**
 	 * Sets the gotoMenu property so that it can be closed.
-	 * @param gotoMenu the gotoMenu.
+	 * @param menu the gotoMenu.
 	 */
-	void setGotoMenu(QWidget *gotoMenu);
+	void setGotoMenu(QWidget *menu);
 
-public slots:
+public Q_SLOTS:
 	
 	/**
 	 * Goes to the frame with the number frameNumber on the framebar.
@@ -95,7 +80,7 @@ private:
 	FrameBar *frameBar;
 	QWidget *gotoMenu;
 	
-signals:
+Q_SIGNALS:
 	/**
 	 * Adds the frames pointed to by a list.
 	 * @param l the list containing pointers to the frames

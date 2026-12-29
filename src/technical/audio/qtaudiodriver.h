@@ -1,25 +1,12 @@
-/***************************************************************************
- *   Copyright (C) 2017 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #ifndef QTAUDIODRIVER_H
 #define QTAUDIODRIVER_H
+
+#include <memory>
 
 #include "audiodriver.h"
 
@@ -27,13 +14,13 @@ class AudioFormat;
 
 class QtAudioDriver : public AudioDriver {
 	class Impl;
-	Impl* impl;
+	std::unique_ptr<Impl> impl;
 public:
 	QtAudioDriver();
 	~QtAudioDriver() override;
 	void play() override;
 	void playInThread() override;
-	void addAudioFile(AudioFormat *audioFile) override;
+	void addAudioFile(std::shared_ptr<AudioFormat> audioFile) override;
 	bool initialize() override;
 	void shutdown() override;
 };

@@ -1,37 +1,20 @@
-/***************************************************************************
- *   Copyright (C) 2005-2013 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "frame.h"
 
 #include "src/technical/audio/audiodriver.h"
 #include "src/domain/filenamevisitor.h"
 #include "src/domain/animation/errorhandler.h"
 #include "src/domain/animation/workspacefile.h"
-#include "src/foundation/logger.h"
+#include "stopmotion_debug.h"
 #include "src/config.h"
 #include "sound.h"
 
-#include <assert.h>
-#include <string.h>
+#include <cassert>
 #include <memory>
 #include <exception>
-#include <sstream>
 #include <string>
 
 
@@ -39,72 +22,60 @@ class SoundOutOfRangeException : public std::exception {
 public:
 	SoundOutOfRangeException() {
 	}
-    const char* what() const throw() {
+    const char* what() const noexcept override {
     	return "Internal error: Sound out of range!";
     }
 };
 
 
 Frame::Frame(WorkspaceFile& file) {
-	assert(file.path() != NULL);
+	assert(file.path() != nullptr);
 	imagePath.swap(file);
 }
 
 
 Frame::~Frame() {
-	int numElem = sounds.size();
-	for (int i = 0; i < numElem; ++i) {
-		delete sounds[i];
-		sounds[i] = NULL;
-	}
 }
 
 
 const char* Frame::getImagePath() const {
-	assert(imagePath.path() != NULL);
+	assert(imagePath.path() != nullptr);
 	return imagePath.path();
 }
 
 
 const char* Frame::getBasename() const {
-	assert(imagePath.basename() != 0);
+	assert(imagePath.basename() != nullptr);
 	return imagePath.basename();
 }
 
 int Frame::newSound(WorkspaceFile& file) {
-	Logger::get().logDebug("Adding sound in frame");
+	qCDebug(STOPMOTION_LOG, "Adding sound in frame");
 	preallocateSounds(1);
 	std::unique_ptr<Sound> sound(new Sound());
-	std::stringstream ss;
-	std::stringstream::pos_type zeroOff = ss.tellp();
-	ss << "Sound" << WorkspaceFile::getSoundNumber();
-	int size = (ss.tellp() - zeroOff) + 1;
-	char* soundName = new char[size];
-	std::string cs = ss.str();
-	strncpy(soundName, cs.c_str(), size);
-	const char* oldName = sound->setName(soundName);
-	assert(oldName == NULL);
+	sound->setName("Sound" + std::to_string(WorkspaceFile::getSoundNumber()));
 	sound->open(file, *ErrorHandler::getThrower());
 	WorkspaceFile::nextSoundNumber();
-	sounds.push_back(sound.release());
+	sounds.push_back(std::move(sound));
 
 	return 0;
 }
 
-void Frame::addSound(int index, Sound* sound) {
+void Frame::addSound(int index, std::unique_ptr<Sound>&& sound) {
 	if (index < 0 || soundCount() < index)
 		throw SoundOutOfRangeException();
-	sounds.insert(sounds.begin() + index, sound);
+	// leaves sound untouched if this throws
+	sounds.insert(sounds.begin() + index, std::move(sound));
 }
 
 void Frame::preallocateSounds(int extra) {
 	sounds.reserve(soundCount() + extra);
 }
 
-Sound* Frame::removeSound(int soundNumber) {
+std::unique_ptr<Sound> Frame::removeSound(int soundNumber) {
 	if (soundNumber < 0 || soundCount() <= soundNumber)
 		throw SoundOutOfRangeException();
-	Sound* s = sounds[soundNumber];
+	std::unique_ptr<Sound> s = std::move(sounds[soundNumber]);
 	sounds.erase(sounds.begin() + soundNumber);
 	return s;
 }
@@ -113,14 +84,14 @@ Sound* Frame::removeSound(int soundNumber) {
 Sound* Frame::getSound(int soundNumber) {
 	if (soundNumber < 0 || soundCount() <= soundNumber)
 		throw SoundOutOfRangeException();
-	return sounds[soundNumber];
+	return sounds[soundNumber].get();
 }
 
 
 const Sound* Frame::getSound(int soundNumber) const {
 	if (soundNumber < 0 || soundCount() <= soundNumber)
 		throw SoundOutOfRangeException();
-	return sounds[soundNumber];
+	return sounds[soundNumber].get();
 }
 
 
@@ -129,10 +100,10 @@ int Frame::soundCount() const {
 }
 
 
-const char* Frame::setSoundName(int soundNumber, const char* soundName) {
+std::string Frame::setSoundName(int soundNumber, std::string soundName) {
 	if (soundNumber < 0 || soundCount() <= soundNumber)
 		throw SoundOutOfRangeException();
-	return sounds[soundNumber]->setName(soundName);
+	return sounds[soundNumber]->setName(std::move(soundName));
 }
 
 
@@ -158,7 +129,7 @@ void Frame::replaceImage(WorkspaceFile& otherImage) {
 
 void Frame::accept(FileNameVisitor& v) const {
 	v.visitImage(imagePath.path());
-	for(Sound* sound : sounds) {
+	for (const auto& sound : sounds) {
 		v.visitSound(sound->getSoundPath());
 	}
 }

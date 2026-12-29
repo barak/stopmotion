@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2013 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef RUNANIMATIONHANDLER_H
 #define RUNANIMATIONHANDLER_H
 
@@ -45,38 +30,38 @@ public:
 	 * @param sb the statusBar for displaying information to the user
 	 * @param name the name of this QObject
 	 */
-	RunAnimationHandler ( QObject *parent = 0, QStatusBar *sb = 0,
-			Selection *selection = 0, const char *name = 0 );
+	explicit RunAnimationHandler ( QObject *parent = nullptr, QStatusBar *sb = nullptr,
+			Selection *selection = nullptr, const char *name = nullptr );
 
 
 	/**
 	 * Stores the playButton so that it can be toggled
-	 * @param playButton the button which starts and stops the
+	 * @param button the button which starts and stops the
 	 * animation running. This is needed for toggling the button states.
 	 */
-	void setPlayButton(QPushButton *playButton);
+	void setPlayButton(QPushButton *button);
 
 	/**
 	 * Stores the removeFramesButton so that it can be deactivated as needed.
-	 * @param removeFramesButton the button for removing frames.
+	 * @param button the button for removing frames.
 	 * This is needed for canceling this while running the animations to
 	 * avoid system crash :D
 	 */
-	void setRemoveFramesButton(QPushButton *removeFramesButton);
+	void setRemoveFramesButton(QPushButton *button);
 
 	/**
 	 * Sets the loop button.
-	 * @param loopButton the button to be used as loop button
+	 * @param button the button to be used as loop button
 	 */
-	void setLoopButton(QPushButton *loopButton);
+	void setLoopButton(QPushButton *button);
 
 	/**
 	 * Sets the pause button.
-	 * @param pauseButton the button to be used as pause button
+	 * @param button the button to be used as pause button
 	 */
-	void setPauseButton(QPushButton *pauseButton);
+	void setPauseButton(QPushButton *button);
 
-signals:
+Q_SIGNALS:
 
 	/**
 	 * The animation has reached this frame.
@@ -85,7 +70,7 @@ signals:
 	void paused();
 	void stopped(int scene, int startFrame, int endFrame);
 
-public slots:
+public Q_SLOTS:
 
 	/**
 	 * Starts the animation if it isn't playing and stops it if it is.
@@ -111,9 +96,9 @@ public slots:
 
 	/**
 	 * Sets the speed of the animation in frames per second
-	 * @param fps the number of frames per second the animation will run at.
+	 * @param newFps the number of frames per second the animation will run at.
 	 */
-	void setSpeed(int fps);
+	void setSpeed(int newFps);
 
 	/**
 	 * Toggles between looping the animation when it is running and closing it
@@ -136,7 +121,7 @@ private:
 	int startFrame;
 	int endFrame;
 
-private slots:
+private Q_SLOTS:
 	/**
 	 * Slot for playing the next frame. This slot is triggered by the timer.
 	 */

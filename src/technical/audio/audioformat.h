@@ -1,26 +1,12 @@
-/***************************************************************************
- *   Copyright (C) 2005-2008 by Bjoern Erik Nilsen & Fredrik Berg Kjoelstad*
- *   bjoern.nilsen@bjoernen.com & fredrikbk@hotmail.com                    *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2008 Bjoern Erik Nilsen <bjoern.nilsen@bjoernen.com>
+ * SPDX-FileCopyrightText: 2005-2008 Fredrik Berg Kjoelstad <fredrikbk@hotmail.com>
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef AUDIOFORMAT_H
 #define AUDIOFORMAT_H
 
-#include <stdint.h>
+#include <cstdint>
 
 /**
  * Interface to be used by the implemented audio formats. They
@@ -50,7 +36,20 @@ public:
 	virtual void reset() = 0;
 
 	/**
-	 * Abstract function for filling the buffer with raw PCM data. It
+	 * @return The sample rate of the data from @ref fillBuffer in Hz, or 0
+	 * if unknown.
+	 */
+	virtual int sampleRate() const = 0;
+
+	/**
+	 * @return The number of interleaved channels of the data from
+	 * @ref fillBuffer, or 0 if unknown.
+	 */
+	virtual int channelCount() const = 0;
+
+	/**
+	 * Abstract function for filling the buffer with raw PCM data, as
+	 * interleaved signed 16-bit samples. It
 	 * fills the buffer with up to 'numBytes' bytes.
 	 * @param audioBuffer the buffer to be filled
 	 * @param numBytes number of bytes available in the buffer

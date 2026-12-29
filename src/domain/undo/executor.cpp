@@ -1,24 +1,9 @@
-/***************************************************************************
- *   Copyright (C) 2013 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
-#include <stdarg.h>
+#include <cstdarg>
 
 #include "executor.h"
 #include "command.h"
@@ -32,8 +17,8 @@
 #include <string>
 #include <memory>
 
-#include <stdint.h>
-#include <string.h>
+#include <cstdint>
+#include <cstring>
 
 // help out Eclipse's C++ parsing
 #ifndef INT32_MAX
@@ -75,13 +60,13 @@ public:
 	 * Constructs a @c StringReader without a buffer. The buffer must be set with
 	 * @c SetBuffer before use.
 	 */
-	StringReader() : p(0), end(0) {
+	StringReader() : p(nullptr), end(nullptr) {
 	}
 	/**
 	 * Constructs a @c StringReader.
 	 * @param input The null-terminated buffer to read.
 	 */
-	StringReader(const char* input) {
+	explicit StringReader(const char* input) {
 		p = input;
 		end = p + strlen(input);
 	}
@@ -374,7 +359,7 @@ public:
 class StringReaderParameters : public Parameters {
 	StringReader& reader;
 public:
-	StringReaderParameters(StringReader& r) : reader(r) {
+	explicit StringReaderParameters(StringReader& r) : reader(r) {
 	}
 	~StringReaderParameters() override {
 	}
@@ -453,7 +438,7 @@ public:
 	 * representation of the command and its parameters. Ownership is
 	 * not passed.
 	 */
-	VaListParameters(va_list& a)
+	explicit VaListParameters(va_list& a)
 			: args(a) {
 	}
 	~VaListParameters() override {
@@ -470,7 +455,7 @@ public:
 class RandomParameters : public Parameters {
 	RandomSource& rs;
 public:
-	RandomParameters(RandomSource& rng)
+	explicit RandomParameters(RandomSource& rng)
 			: rs(rng) {
 	}
 	int32_t getInteger(int32_t min, int32_t max) override {
@@ -499,25 +484,22 @@ public:
 class ConcreteExecutor : public Executor {
 	CommandHistory history;
 	CommandLogger* logger;
-	typedef std::map<std::string, CommandFactory*> FactoryMap;
+	using FactoryMap = std::map<std::string, std::unique_ptr<CommandFactory>>;
 	FactoryMap factories;
-	// does not own its factories
 	std::vector<std::string> constructiveCommands;
 	CommandFactory* Factory(const char* name) {
 		std::string n(name);
 		FactoryMap::iterator found = factories.find(n);
 		if (found == factories.end())
 			throw UnknownCommandException();
-		return found->second;
+		return found->second.get();
 	}
 public:
-	ConcreteExecutor() : logger(0) {
+	ConcreteExecutor(const ConcreteExecutor&) = delete;
+	ConcreteExecutor& operator=(const ConcreteExecutor&) = delete;
+	ConcreteExecutor() : logger(nullptr) {
 	}
 	~ConcreteExecutor() override {
-		for (FactoryMap::iterator i = factories.begin();
-				i != factories.end(); ++i) {
-			delete i->second;
-		}
 	}
 	void execute(const char* name, ...) override {
 		CommandFactory* f = Factory(name);
@@ -526,11 +508,12 @@ public:
 		VaListParameters vpsd(args);
 		try {
 			WriterParametersWrapper vps(vpsd, name);
-			Command* c = f->create(vps, *ErrorHandler::getThrower());
+			std::unique_ptr<Command> c(f->create(vps, *ErrorHandler::getThrower()));
 			if (c) {
 				vps.writeCommand(logger);
-				history.execute(*c);
-				logger->commit();
+				history.execute(*c.release());
+				if (logger)
+					logger->commit();
 			}
 		} catch(...) {
 			// Unfortunately we can't put this in VaListParameters's destructor
@@ -544,11 +527,12 @@ public:
 	void execute(const char* name, Parameters& params) override {
 		WriterParametersWrapper pw(params, name);
 		CommandFactory* f = Factory(name);
-		Command* c = f->create(pw, *ErrorHandler::getThrower());
+		std::unique_ptr<Command> c(f->create(pw, *ErrorHandler::getThrower()));
 		if (c) {
 			pw.writeCommand(logger);
-			history.execute(*c);
-			logger->commit();
+			history.execute(*c.release());
+			if (logger)
+				logger->commit();
 		}
 	}
 	bool executeFromLog(const char* line, ErrorHandler& e) override {
@@ -564,7 +548,7 @@ public:
 			const char* commandName = id.c_str();
 			CommandFactory* f = Factory(commandName);
 			StringReaderParameters sps(reader);
-			Command* c = f->create(sps, e);
+			std::unique_ptr<Command> c(f->create(sps, e));
 			// It is an error if a command executed from a log is invalid.
 			// This would mean that the log has become out-of-sync with the
 			// model.
@@ -576,16 +560,16 @@ public:
 					== reader.getEndOfCommand(subcommands, finished))
 				throw MalformedLineException();
 			if (finished)
-				history.execute(*c);
+				history.execute(*c.release());
 			return true;
 		}
 		if (StringReader::parseSucceeded == reader.isEndOfLine())
 			return false;
 		throw MalformedLineException();
 	}
-	void executeRandomCommands(int& commandCount, RandomSource& rng,
+	void executeRandomCommands(int& count, RandomSource& rng,
 			int minCount, int maxCount) override {
-		commandCount = 0;
+		count = 0;
 		int n = factories.size();
 		if (n == 0)
 			throw UnknownCommandException();
@@ -594,28 +578,26 @@ public:
 				i != factories.end(); ++i) {
 			factoryNames.push_back(i->first);
 		}
-		bool dontEnd = false;
-		while (commandCount < maxCount) {
-			int r = rng.getUniform(dontEnd || commandCount < minCount?
-					n - 1: n);
+		while (count < maxCount) {
+			int r = rng.getUniform(count < minCount? n - 1: n);
 			if (r == n)
 				return;
-			std::string& name(factoryNames[r]);
+			const std::string& name(factoryNames[r]);
 			RandomParameters rpsd(rng);
 			const char* commandName = name.c_str();
 			WriterParametersWrapper rps(rpsd, commandName);
-			Command* c = factories[name]->create(rps, *ErrorHandler::getThrower());
+			std::unique_ptr<Command> c(factories[name]->create(rps, *ErrorHandler::getThrower()));
 			if (c) {
 				if (logger)
 					rps.writeCommand(logger);
-				history.execute(*c);
+				history.execute(*c.release());
 				if (logger)
 					logger->commit();
-				++commandCount;
+				++count;
 			}
 		}
 	}
-	virtual void executeRandomConstructiveCommands(RandomSource& rng) override {
+	void executeRandomConstructiveCommands(RandomSource& rng) override {
 		int n = constructiveCommands.size();
 		if (n == 0)
 			throw UnknownCommandException();
@@ -623,14 +605,14 @@ public:
 			int r = rng.getUniform(n);
 			if (r == n)
 				return;
-			std::string& name(constructiveCommands[r]);
+			const std::string& name(constructiveCommands[r]);
 			RandomParameters rpsd(rng);
 			WriterParametersWrapper rps(rpsd, name.c_str());
-			Command* c = factories[name]->create(rps, *ErrorHandler::getThrower());
+			std::unique_ptr<Command> c(factories[name]->create(rps, *ErrorHandler::getThrower()));
 			if (c) {
 				if (logger)
 					rps.writeCommand(logger);
-				history.execute(*c);
+				history.execute(*c.release());
 				if (logger)
 					logger->commit();
 			}
@@ -642,13 +624,11 @@ public:
 	void addCommand(const char* name,
 			std::unique_ptr<CommandFactory> factory, bool constructive) override {
 		std::string n(name);
-		std::pair<std::string, CommandFactory*> p(n, factory.get());
 		if (constructive)
 			constructiveCommands.reserve(constructiveCommands.size() + 1);
-		factories.insert(p);
+		factories.emplace(n, std::move(factory));
 		if (constructive)
 			constructiveCommands.push_back(n);
-		factory.release();
 	}
 	int commandCount() const override {
 		return factories.size();
@@ -691,25 +671,25 @@ Executor* makeExecutor() {
 	return new ConcreteExecutor();
 }
 
-const char* IncorrectParameterException::what() const throw() {
+const char* IncorrectParameterException::what() const noexcept {
 	return "Command log corrupt (incorrect parameter type)!";
 }
 
-const char* MalformedLineException::what() const throw() {
+const char* MalformedLineException::what() const noexcept {
 	return "Command log corrupt (malformed line)!";
 }
 
-const char* ParametersOutOfRangeException::what() const throw() {
+const char* ParametersOutOfRangeException::what() const noexcept {
 	return "Internal error or command log corrupt:\n"
 			"Command parameters out of range.";
 }
 
-const char* UnknownCommandException::what() const throw() {
+const char* UnknownCommandException::what() const noexcept {
 	return "Internal error or command log corrupt:\n"
 			"Unknown command.";
 }
 
 const char* CommandNameAlreadyUsedException::what() const
-		throw() {
+		noexcept {
 	return "Internal error: Command registered twice!";
 }

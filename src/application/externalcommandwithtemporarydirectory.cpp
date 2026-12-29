@@ -1,29 +1,15 @@
-/***************************************************************************
- *   Copyright (C) 2014 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2014 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "externalcommandwithtemporarydirectory.h"
 #include "externalcommand.h"
 
+#include <QObject>
 #include <QString>
 
-#include <src/technical/util.h>
+#include "src/technical/util.h"
 #include <unistd.h>
 #include <cstdlib>
 #include <cstring>
@@ -34,11 +20,11 @@
 class TemporaryDirectoryCreationException : public std::exception {
 	char msg[100];
 public:
-	TemporaryDirectoryCreationException(const char* reason) {
+	explicit TemporaryDirectoryCreationException(const char* reason) {
 		strncpy(msg, reason, sizeof(msg) - 1);
 		msg[sizeof(msg) - 1] = '\0';
 	}
-	const char* what() const throw() {
+	const char* what() const noexcept override {
 		return msg;
 	}
 };
@@ -62,9 +48,9 @@ class TemporaryDirectory {
 	}
 public:
 	//TODO there's got to be a better way of making a temporary directory
-	TemporaryDirectory() : pptr(0) {
-		if (!tryTemplate("TMPDIR", 0)
-				&& !tryTemplate(0, "/tmp")
+	TemporaryDirectory() : pptr(nullptr) {
+		if (!tryTemplate("TMPDIR", nullptr)
+				&& !tryTemplate(nullptr, "/tmp")
 				&& !tryTemplate("HOME", "/.stopmotion")) {
 			throw TemporaryDirectoryCreationException(
 					"Failed to create temporary directory");
@@ -81,18 +67,24 @@ public:
 
 ExternalCommandWithTemporaryDirectory
 		::ExternalCommandWithTemporaryDirectory(
-		QWidget* parent) :ec(0), td(0) {
+		QWidget* parent) :ec(nullptr), td(nullptr) {
 	std::unique_ptr<TemporaryDirectory> ttd(new TemporaryDirectory);
 	ec = new ExternalCommand(parent);
 	td = ttd.release();
+	// the window deletes itself when closed, take the directory with it
+	deleteWithWindow = QObject::connect(ec, &QObject::destroyed, ec, [this] {
+		ec = nullptr;
+		delete this;
+	});
 }
 
 ExternalCommandWithTemporaryDirectory
 		::~ExternalCommandWithTemporaryDirectory() {
+	QObject::disconnect(deleteWithWindow);
 	delete ec;
-	ec = 0;
+	ec = nullptr;
 	delete td;
-	td = 0;
+	td = nullptr;
 }
 
 void ExternalCommandWithTemporaryDirectory::run(const QString& command) {

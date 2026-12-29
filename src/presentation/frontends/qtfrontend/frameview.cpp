@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "frameview.h"
 
@@ -25,11 +10,11 @@
 
 #include <QApplication>
 #include <QFile>
-#include <QMessageBox>
+#include <KMessageBox>
 #include <QPainter>
 
 #include "imagecache.h"
-#include "logger.h"
+#include "stopmotion_debug.h"
 #include "frontends/frontend.h"
 #include "workspacefile.h"
 #include "technical/grabber/imagegrabber.h"
@@ -37,6 +22,10 @@
 #include "src/foundation/preferencestool.h"
 #include "src/presentation/frontends/qtfrontend/imagegrabthread.h"
 #include "src/technical/grabber/commandlinegrabber.h"
+#include "src/technical/grabber/qtcameragrabber.h"
+#ifdef HAVE_GPHOTO2
+#include "src/technical/grabber/gphotograbber.h"
+#endif
 
 enum { IMAGE_CACHE_SIZE = 10 };
 
@@ -86,7 +75,7 @@ void drawBorders(QPainter& painter, const QRect& inner, const QRect& outer) {
 
 FrameView::FrameView(QWidget *parent, const char *name, int playbackSpeed)
 		: QWidget(parent),
-		  imageCache(IMAGE_CACHE_SIZE), grabThread(0), grabber(0),
+		  imageCache(IMAGE_CACHE_SIZE), grabThread(nullptr),
 		  capturedFile(WorkspaceFile::capturedImage) {
 	facade = DomainFacade::getFacade();
 
@@ -99,15 +88,15 @@ FrameView::FrameView(QWidget *parent, const char *name, int playbackSpeed)
 	mixCount = 2;
 	playbackModeFrame = -1;
 
-	connect(&grabTimer, SIGNAL(timeout()), this, SLOT(redraw()));
-	connect(&playbackTimer, SIGNAL(timeout()),this, SLOT(nextPlayBack()));
+	connect(&grabTimer, &QTimer::timeout, this, &FrameView::redraw);
+	connect(&playbackTimer, &QTimer::timeout,this, &FrameView::nextPlayBack);
 
 	setMinimumSize(400, 300);
 	setAttribute(Qt::WA_NoSystemBackground);
 	setObjectName(name);
 	update();
 
-	Logger::get().logDebug("FrameView is attached to the model and the model to FrameView");
+	qCDebug(STOPMOTION_LOG, "FrameView is attached to the model and the model to FrameView");
 }
 
 
@@ -116,13 +105,11 @@ FrameView::~FrameView() {
 	if (isPlayingVideo) {
 		off();
 	}
-	delete grabber;
-	grabber = 0;
 }
 
 
 void FrameView::initCompleted() {
-	emit cameraReady();
+	Q_EMIT cameraReady();
 }
 
 void FrameView::updateNewActiveFrame(int sceneNumber, int frameNumber) {
@@ -167,7 +154,7 @@ void FrameView::drawOnionSkins() {
 			for (int i = 0; i != frameCount; ++i) {
 				const char* path = anim->getImagePath(
 						activeScene, activeFrame - i);
-				QPixmap* image = imageCache.get(path);
+				const QPixmap* image = imageCache.get(path);
 				if (image) {
 					painter.setOpacity(qreal(1)/(i + 2));
 					painter.drawPixmap(dst, *image);
@@ -184,7 +171,7 @@ void FrameView::drawOnionSkins() {
 			differencePainter.drawPixmap(differenceRect, cameraOutput);
 			if (0 <= activeFrame) {
 				const char* path = anim->getImagePath(activeScene, activeFrame);
-				QPixmap* image = imageCache.get(path);
+				const QPixmap* image = imageCache.get(path);
 				if (image) {
 					differencePainter.setCompositionMode(
 							QPainter::CompositionMode_Difference);
@@ -200,7 +187,7 @@ void FrameView::drawOnionSkins() {
 				painter.drawPixmap(dst, cameraOutput);
 			} else {
 				const char* path = anim->getImagePath(activeScene, playbackModeFrame);
-				QPixmap* image = imageCache.get(path);
+				const QPixmap* image = imageCache.get(path);
 				if (image) {
 					painter.drawPixmap(dst, *image);
 				}
@@ -243,7 +230,7 @@ void FrameView::paintEvent(QPaintEvent *) {
 void FrameView::setActiveFrame(int sceneNumber, int frameNumber) {
 	activeScene = sceneNumber;
 	activeFrame = frameNumber;
-	Logger::get().logDebug("Setting new active frame %d and scene %d in FrameView",
+	qCDebug(STOPMOTION_LOG, "Setting new active frame %d and scene %d in FrameView",
 			activeFrame, activeScene);
 	update();
 }
@@ -253,14 +240,17 @@ void FrameView::setActiveFrame(int sceneNumber, int frameNumber) {
 bool FrameView::on() {
 	const char* DEVICE_TOKEN = "$VIDEODEVICE";
 	PreferencesTool *prefs = PreferencesTool::get();
+	const int backend = prefs->getPreference("grabberbackend", qtMultimediaBackend);
+	if (backend != commandLineBackend)
+		return startCamera(backend);
 	int activeCmd = prefs->getPreference("activedevice", 0);
 
-	Preference prepoll(QString("importprepoll%1")
-			.arg(activeCmd).toLatin1().constData(), "");
-	Preference startDaemon(QString("importstartdaemon%1")
-			.arg(activeCmd).toLatin1().constData(), "");
-	Preference stopDaemon(QString("importstopdaemon%1")
-			.arg(activeCmd).toLatin1().constData(), "");
+	Preference prepoll(QStringLiteral("importprepoll%1")
+			.arg(activeCmd).toUtf8().constData(), "");
+	Preference startDaemon(QStringLiteral("importstartdaemon%1")
+			.arg(activeCmd).toUtf8().constData(), "");
+	Preference stopDaemon(QStringLiteral("importstopdaemon%1")
+			.arg(activeCmd).toUtf8().constData(), "");
 
 	bool prepollRequiresDevice = strstr(prepoll.get(), DEVICE_TOKEN);
 	bool startDaemonRequiresDevice = strstr(startDaemon.get(), DEVICE_TOKEN);
@@ -268,37 +258,34 @@ bool FrameView::on() {
 	if (prepollRequiresDevice || startDaemonRequiresDevice) {
 		int activeDev = prefs->getPreference("activeVideoDevice", -1);
 		if (0 <= activeDev) {
-			Preference deviceP(QString("device%1")
-					.arg(activeDev).toLatin1().constData(), "");
-			device = QString(deviceP.get()).trimmed();
+			Preference deviceP(QStringLiteral("device%1")
+					.arg(activeDev).toUtf8().constData(), "");
+			device = QString::fromUtf8(deviceP.get()).trimmed();
 		}
 		if (device.isEmpty()) {
-			QMessageBox::warning(this, tr("Warning"), tr(
-				"No video device selected in the preferences menu."),
-				QMessageBox::Ok);
+			KMessageBox::error(this, tr(
+				"No video device selected in the preferences menu."), tr("Warning"));
 			return false;
 		}
 	}
-	QString pre = QString(prepoll.get()).replace(DEVICE_TOKEN, device);
+	QString pre = QString::fromUtf8(prepoll.get()).replace(QLatin1String(DEVICE_TOKEN), device);
 	bool isProcess = startDaemon.get() && *startDaemon.get() != '\0';
 
 	bool isCameraReady = true;
-	grabber = new CommandLineGrabber(capturedFile.path());
-	if ( !grabber->setPrePollCommand(pre.toLatin1().constData()) ) {
-		QMessageBox::warning(this, tr("Warning"), tr(
-					"Pre poll command does not exists"),
-					QMessageBox::Ok);
+	grabber = std::make_unique<CommandLineGrabber>(capturedFile.path());
+	if ( !grabber->setPrePollCommand(pre.toLocal8Bit().constData()) ) {
+		KMessageBox::error(this, tr(
+					"Pre poll command does not exists"), tr("Warning"));
 		//return false;
 		isCameraReady = false;
 	}
 
 	if (isProcess) {
-		QString sd = QString(startDaemon.get()).replace(DEVICE_TOKEN, device);
-		if ( !grabber->setStartCommand(sd.toLatin1().constData()) ) {
+		QString sd = QString::fromUtf8(startDaemon.get()).replace(QLatin1String(DEVICE_TOKEN), device);
+		if ( !grabber->setStartCommand(sd.toLocal8Bit().constData()) ) {
 			DomainFacade::getFacade()->getFrontend()->hideProgress();
-			QMessageBox::warning(this, tr("Warning"), tr(
-						"You do not have the given grabber installed on your system"),
-						QMessageBox::Ok);
+			KMessageBox::error(this, tr(
+						"You do not have the given grabber installed on your system"), tr("Warning"));
 			isCameraReady = false;
 			//return false;
 		}
@@ -319,58 +306,115 @@ bool FrameView::on() {
 				grabTimer.start(150);
 			}
 			else {
-				QMessageBox::warning(this, tr("Warning"), tr(
+				KMessageBox::error(this, tr(
 					"Grabbing failed. This may happen if you try\n"
 					"to grab from an invalid device. Please check\n"
-					"your grabber settings in the preferences menu."),
-					QMessageBox::Ok);
+					"your grabber settings in the preferences menu."), tr("Warning"));
 				return false;
 			}
 		}
 		// Otherwise a thread is needed
 		else {
-			grabThread = new ImageGrabThread(this, grabber);
-			connect(grabThread, SIGNAL(grabbed()), this, SLOT(redraw()));
+			grabThread = new ImageGrabThread(this, grabber.get());
+			connect(grabThread, &ImageGrabThread::grabbed, this, &FrameView::redraw);
 			grabThread->start();
 			grabThread->wait(500);
 
 			if (!grabThread->wasGrabbingSuccess()) {
-				QMessageBox::warning(this, tr("Warning"), tr(
+				KMessageBox::error(this, tr(
 					"Grabbing failed. This may happen if you try\n"
 					"to grab from an invalid device. Please check\n"
-					"your grabber settings in the preferences menu."),
-					QMessageBox::Ok);
+					"your grabber settings in the preferences menu."), tr("Warning"));
 				return false;
 			}
 		}
 	}
 	else {
-		QMessageBox::warning(this, tr("Warning"), tr(
+		KMessageBox::error(this, tr(
 				"You have to define an image grabber to use.\n"
-				"This can be set in the preferences menu."),
-				QMessageBox::Ok);
+				"This can be set in the preferences menu."), tr("Warning"));
 		return false;
 	}
 	return true;
 }
 
 
+bool FrameView::startCamera([[maybe_unused]] int backend) {
+	QByteArray deviceId;
+	const int activeDev = PreferencesTool::get()->getPreference(
+			"activeVideoDevice", -1);
+	if (0 <= activeDev) {
+		Preference deviceP(QStringLiteral("device%1")
+				.arg(activeDev).toUtf8().constData(), "");
+		deviceId = QByteArray(deviceP.get()).trimmed();
+	}
+#ifdef HAVE_GPHOTO2
+	if (backend == gphoto2Backend)
+		camera = std::make_unique<GPhotoGrabber>();
+	else
+#endif
+		camera = std::make_unique<QtCameraGrabber>();
+	if (!camera->start(deviceId)) {
+		QString message = tr("No camera was found.");
+		if (!camera->errorDetail().isEmpty())
+			message += QStringLiteral("\n") + camera->errorDetail();
+		camera.reset();
+		KMessageBox::error(this, message, tr("Warning"));
+		return false;
+	}
+	connect(camera.get(), &CameraGrabber::imageChanged,
+			this, &FrameView::showCameraImage);
+	// queued, as turning the camera off deletes it
+	connect(camera.get(), &CameraGrabber::failed,
+			this, &FrameView::reportCameraFailure, Qt::QueuedConnection);
+	cameraOutput = QPixmap();
+	initCompleted();
+	isPlayingVideo = true;
+	return true;
+}
+
+
+void FrameView::showCameraImage(const QImage& image) {
+	cameraOutput = QPixmap::fromImage(image);
+	update();
+}
+
+
+void FrameView::reportCameraFailure(const QString& detail) {
+	if (!camera)
+		return;
+	QString message = tr("The camera stopped working.");
+	if (!detail.isEmpty())
+		message += QStringLiteral("\n") + detail;
+	KMessageBox::error(this, message, tr("Warning"));
+	Q_EMIT cameraFailed();
+}
+
+
+bool FrameView::storeCameraImage() {
+	if (!camera)
+		return true; // the grabber writes the file itself
+	return camera->storeImage(QString::fromLocal8Bit(capturedFile.path()));
+}
+
+
 void FrameView::off() {
-	if ( grabber != 0 ) {
+	if ( grabber != nullptr ) {
 		if ( grabber->isGrabberProcess() ) {
 			grabber->tearDown();
 			grabTimer.stop();
 			playbackTimer.stop();
 		}
 	}
-	if (grabThread != 0) {
+	if (grabThread != nullptr) {
 		grabThread->terminate();
 		grabThread->wait();
 		delete grabThread;
-		grabThread = 0;
+		grabThread = nullptr;
 	}
-	delete grabber;
-	grabber = 0;
+	grabber.reset();
+	camera.reset();
+	playbackTimer.stop();
 
 	isPlayingVideo = false;
 	setActiveFrame(activeScene, activeFrame);
@@ -379,7 +423,7 @@ void FrameView::off() {
 
 
 void FrameView::redraw() {
-	cameraOutput.load(capturedFile.path());
+	cameraOutput.load(QString::fromLocal8Bit(capturedFile.path()));
 	update();
 }
 
@@ -406,38 +450,38 @@ void FrameView::nextPlayBack() {
 }
 
 
-bool FrameView::setViewMode(ImageMode mode) {
-	if (mode == this->mode)
+bool FrameView::setViewMode(ImageMode newMode) {
+	if (newMode == mode)
 		return true;
-	if (!grabber)
+	if (!grabber && !camera)
 		return true;
-	if (mode == imageModePlayback) {
-		if ( grabber->isGrabberProcess() ) {
+	// playback needs a camera that runs on its own
+	const bool canPlayBack = camera || grabber->isGrabberProcess();
+	if (newMode == imageModePlayback) {
+		if (canPlayBack) {
 			playbackTimer.start(1000/playbackSpeed);
 		} else {
 			return false;
 		}
-	} else if (mode != imageModePlayback) {
-		if ( grabber->isGrabberProcess() ) {
-			playbackTimer.stop();
-		}
+	} else {
+		playbackTimer.stop();
 	}
-	this->mode = mode;
+	mode = newMode;
 	return true;
 }
 
-void FrameView::setMixCount(int mixCount) {
-	this->mixCount = mixCount;
+void FrameView::setMixCount(int count) {
+	mixCount = count;
 }
 
 int FrameView::getViewMode() const {
 	return mode;
 }
 
-void FrameView::setPlaybackSpeed(int playbackSpeed) {
-	this->playbackSpeed = playbackSpeed;
+void FrameView::setPlaybackSpeed(int speed) {
+	playbackSpeed = speed;
 	if ( playbackTimer.isActive() ) {
-		playbackTimer.setInterval(1000 / playbackSpeed);
+		playbackTimer.setInterval(1000 / speed);
 	}
 }
 

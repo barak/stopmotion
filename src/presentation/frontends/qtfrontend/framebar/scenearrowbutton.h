@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2008 by fredrik                                         *
- *   fredrik@Elanor                                                        *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2008 fredrik <fredrik@Elanor>
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef SCENEARROWBUTTON_H
 #define SCENEARROWBUTTON_H
 
@@ -24,6 +9,7 @@
 #include <QTimer>
 //Added by qt3to4:
 #include <QMouseEvent>
+#include <QEnterEvent>
 #include <QEvent>
 #include <QPaintEvent>
 
@@ -39,15 +25,15 @@ public:
 	 * Sets up the scenearrowbutton
 	 * @param parent the parent of the widget.
 	 */
-	SceneArrowButton( QWidget *parent=0 );
+	explicit SceneArrowButton( QWidget *parent=nullptr );
 	
 	/**
 	 * Sets if the scene is opened or closed.
-	 * @param isOpened true if the scene is opened.
+	 * @param opened true if the scene is opened.
 	 */
-	void setOpened(bool isOpened);
+	void setOpened(bool opened);
 	
-public slots:
+public Q_SLOTS:
 	/**
 	 * Slot for moving the icon to create an animation-like effect.
 	 */
@@ -57,27 +43,27 @@ protected:
 	/** Overloaded function to paint the widget.
 	 * @param p information about the paintEvent.
 	 */
-	virtual void paintEvent ( QPaintEvent *p);
+	void paintEvent ( QPaintEvent *p) override;
 	
 	/**
 	 * Overloaded event function to receive mouserelease-events.
 	 * @param e information about the mouserelease-event.
 	 */
-	void mouseReleaseEvent( QMouseEvent * e );
+	void mouseReleaseEvent( QMouseEvent * e ) override;
 	
 	/**
 	 * Overloaded event function for receiving information when the mouse
 	 * enter the widget
 	 * @param e information about the event
 	 */
-	void enterEvent ( QEvent * e);
+	void enterEvent ( QEnterEvent * e) override;
 	
 	/**
 	 * Overloaded event function for receiving information when the mouse
 	 * leaves the widget
 	 * @param e information about the event
 	 */
-	void leaveEvent ( QEvent * e);
+	void leaveEvent ( QEvent * e) override;
 	
 private:
 	bool isOpened;
@@ -85,7 +71,7 @@ private:
 	
 	QTimer *moveTimer;
 	
-signals:
+Q_SIGNALS:
 	void clicked();
 };
 

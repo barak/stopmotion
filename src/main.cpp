@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2014 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2014 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "config.h"
 #include "src/domain/domainfacade.h"
 
@@ -30,25 +15,24 @@
 #include "uiexception.h"
 
 #include <unistd.h>
-#include <stdio.h>
-#include <string.h>
+#include <cstdio>
+#include <cstring>
 #include <sys/stat.h>
-#include <stddef.h>
-#include <errno.h>
+#include <cstddef>
+#include <cerrno>
 #include <exception>
 #include <iostream>
 
 class CouldNotInitializeRecoveryFiles : public std::exception {
-	int error;
 	char buffer[1024];
 public:
-	CouldNotInitializeRecoveryFiles(int err) : error(err) {
+	explicit CouldNotInitializeRecoveryFiles(int err) {
 		snprintf(buffer, sizeof(buffer),
 				"Could not initialize recovery files (%s)."
 				" You need permission to read and write in a ~/.stopmotion"
 				" directory.", strerror(err));
 	}
-    const char* what() const throw() {
+    const char* what() const noexcept override {
     	return buffer;
     }
 };
@@ -56,13 +40,13 @@ public:
 class RecoveryIncompleteException : public std::exception {
 	char buffer[1024];
 public:
-	RecoveryIncompleteException(const char* filename) {
+	explicit RecoveryIncompleteException(const char* filename) {
 		snprintf(buffer, sizeof(buffer),
 				"Failed to recover previous project from command log file %s."
 				" Perhaps the file is corrupt or you don't have permission"
 				" to read it.", filename);
 	}
-    const char* what() const throw() {
+    const char* what() const noexcept override {
     	return buffer;
     }
 };
@@ -88,7 +72,7 @@ void recover(DomainFacade *facadePtr) {
 				throw CouldNotInitializeRecoveryFiles(errno);
 			}
 			commandLogExists = false;
-			if (!facadePtr->loadProject(newDat.path(), 0)) {
+			if (!facadePtr->loadProject(newDat.path(), nullptr)) {
 				throw RecoveryIncompleteException(newDat.path());
 			}
 		}
@@ -108,10 +92,12 @@ int main(int argc, char **argv) {
 	DomainFacade *facadePtr;
 	// if program is started with --nonGUI
 	if ( argc > 1 && strcmp(argv[1], "--nonGUI") == 0 ) {
-		NonGUIFrontend nonGUIFrontend(facadePtr);
 		facadePtr = DomainFacade::getFacade();
+		NonGUIFrontend nonGUIFrontend(facadePtr);
 
 		try {
+			nonGUIFrontend.initializePreferences();
+			facadePtr->lockWorkspace();
 			recover(facadePtr);
 			facadePtr->registerFrontend(&nonGUIFrontend);
 			ret = nonGUIFrontend.run(argc, argv);
@@ -127,6 +113,7 @@ int main(int argc, char **argv) {
 		qtFrontend.processEvents();
 		try {
 			facadePtr->registerFrontend(&qtFrontend);
+			facadePtr->lockWorkspace();
 			recover(facadePtr);
 			qtFrontend.setUndoRedoEnabled();
 			facadePtr->initializeCommandLoggerFile();
@@ -145,6 +132,6 @@ int main(int argc, char **argv) {
 	}
 
 	delete facadePtr;
-	facadePtr = NULL;
+	facadePtr = nullptr;
 	return ret;
 }

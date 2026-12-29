@@ -1,37 +1,24 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "domainfacade.h"
 
 #include "animation/animation.h"
 #include "animation/workspacefile.h"
-#include "src/foundation/logger.h"
+#include "stopmotion_debug.h"
 #include "src/foundation/preferencestool.h"
 #include "src/foundation/uiexception.h"
 #include "src/presentation/frontends/frontend.h"
 #include "technical/util.h"
 
-#include <stdio.h>
+#include <cstdio>
+#include <fcntl.h>
 #include <sys/file.h>
+#include <unistd.h>
 #include <exception>
 
-DomainFacade* DomainFacade::domainFacade = 0;
+DomainFacade* DomainFacade::domainFacade = nullptr;
 
 const char* DomainFacade::getImagePath(int scene, int frame) {
 	try {
@@ -41,7 +28,7 @@ const char* DomainFacade::getImagePath(int scene, int frame) {
 	} catch (std::exception& e) {
 		animationModel->resync(e);
 	}
-	return 0;
+	return nullptr;
 }
 
 int DomainFacade::soundCount(int scene, int frame) const {
@@ -68,7 +55,7 @@ void DomainFacade::setMostRecentProject() {
 	} else {
 		prefs->removePreference("projectFile");
 	}
-	if (first != 0) {
+	if (first != nullptr) {
 		Preference prefsFirst("mostRecent");
 		if (!prefsFirst.equals(first)) {
 			Preference second("secondMostRecent");
@@ -86,20 +73,19 @@ void DomainFacade::setMostRecentProject() {
 	}
 }
 
-DomainFacade::DomainFacade() {
-	animationModel = new Animation();
-	domainFacade = NULL;
+DomainFacade::DomainFacade() : animationModel(std::make_unique<Animation>()) {
+	domainFacade = nullptr;
 }
 
 
 DomainFacade::~DomainFacade() {
-	delete animationModel;
-	animationModel = NULL;
+	if (lockFd != -1)
+		close(lockFd);
 }
 
 
 DomainFacade* DomainFacade::getFacade() {
-	if(domainFacade == NULL) {
+	if(domainFacade == nullptr) {
 		domainFacade = new DomainFacade();
 	}
 	return domainFacade;
@@ -111,7 +97,7 @@ void DomainFacade::attach(Observer *o) {
 }
 
 
-void DomainFacade::detach(Observer *o) {
+void DomainFacade::detach(const Observer *o) {
 	animationModel->detach(o);
 }
 
@@ -129,7 +115,7 @@ Frontend* DomainFacade::getFrontend() {
 void DomainFacade::addFrames(int scene, int frame,
 		StringIterator& frameNames) {
 	try {
-		Logger::get().logDebug("Adding frames in the domainfacade");
+		qCDebug(STOPMOTION_LOG, "Adding frames in the domainfacade");
 		animationModel->addFrames(scene, frame, frameNames);
 	} catch (UiException& e) {
 		animationModel->resync(e);
@@ -141,7 +127,7 @@ void DomainFacade::addFrames(int scene, int frame,
 
 void DomainFacade::removeFrames(int scene, int frame, int count) {
 	try {
-		Logger::get().logDebug("Removing frames in the domainfacade");
+		qCDebug(STOPMOTION_LOG, "Removing frames in the domainfacade");
 		animationModel->removeFrames(scene, frame, count);
 	} catch (UiException& e) {
 		animationModel->resync(e);
@@ -166,7 +152,7 @@ void DomainFacade::moveFrames(int fromScene, int fromFrame,
 
 void DomainFacade::addSound(int scene, int frame, const char *filename) {
 	try {
-		Logger::get().logDebug("Adding sound in domainfacade");
+		qCDebug(STOPMOTION_LOG, "Adding sound in domainfacade");
 		animationModel->addSound(scene, frame, filename);
 	} catch (UiException& e) {
 		animationModel->resync(e);
@@ -344,7 +330,7 @@ const char* DomainFacade::getSoundName(int sceneNumber, int frameNumber,
 	} catch (std::exception& e) {
 		animationModel->resync(e);
 	}
-	return 0;
+	return nullptr;
 }
 
 void DomainFacade::duplicateImage(int scene, int frame) {
@@ -356,28 +342,41 @@ void DomainFacade::initializeCommandLoggerFile() {
 	FILE* log = fopen(wslf.path(), "a");
 	if (!log)
 		throw FailedToInitializeCommandLogger();
-	if (flock(fileno(log), LOCK_EX | LOCK_NB)) {
-		fclose(log);
-		throw (UiException(UiException::failedToGetExclusiveLock));
-	}
 	animationModel->setCommandLoggerFile(log);
+}
+
+void DomainFacade::lockWorkspace() {
+	if (lockFd != -1)
+		return;
+	WorkspaceFile::ensureStopmotionDirectoriesExist();
+	// A file of its own, as the command log is closed and deleted when
+	// saving or opening a project, which would release the lock
+	WorkspaceFile lock(WorkspaceFile::lockFile);
+	int fd = open(lock.path(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+	if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB)) {
+		if (0 <= fd)
+			close(fd);
+		throw UiException(UiException::failedToGetExclusiveLock);
+	}
+	lockFd = fd;
 }
 
 bool DomainFacade::replayCommandLog(const char* filename) {
 	FILE* log = fopen(filename, "r");
 	if (!log)
 		return false;
+	bool success = true;
 	try {
 		animationModel->replayCommandLog(log);
 	} catch (UiException& e) {
 		animationModel->resync(e);
-		return false;
+		success = false;
 	} catch (std::exception& e) {
-		Logger::get().logFatal("Recovery failed: %s", e.what());
-		fclose(log);
-		return false;
+		qCWarning(STOPMOTION_LOG, "Recovery failed: %s", e.what());
+		success = false;
 	}
-	return true;
+	fclose(log);
+	return success;
 }
 
 bool DomainFacade::canUndo() {

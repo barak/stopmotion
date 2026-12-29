@@ -1,25 +1,10 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "mainwindowgui.h"
 
-#include "logger.h"
+#include "stopmotion_debug.h"
 #include "src/presentation/frontends/qtfrontend/framebar/framebar.h"
 #include "src/presentation/frontends/qtfrontend/frameview.h"
 #include "src/presentation/frontends/qtfrontend/flexiblespinbox.h"
@@ -33,10 +18,12 @@
 #include "src/presentation/frontends/qtfrontend/preferencesmenu.h"
 #include "src/domain/domainfacade.h"
 #include "src/foundation/preferencestool.h"
+#include "src/foundation/uiexception.h"
 #include "src/technical/video/videoencoder.h"
 #include "src/presentation/frontends/qtfrontend/toolsmenu.h"
 #include "src/presentation/frontends/qtfrontend/helpwindow.h"
 #include "src/presentation/frontends/qtfrontend/aboutdialog.h"
+#include "src/presentation/frontends/qtfrontend/videofiledialog.h"
 #include "src/presentation/frontends/qtfrontend/editobserver.h"
 
 #include "graphics/icons/windowicon.xpm"
@@ -57,16 +44,18 @@
 #include "graphics/icons/languages.xpm"
 
 #include <QShortcut>
+#include <exception>
 #include <QPixmap>
 #include <QFileDialog>
-#include <QMessageBox>
+#include <KMessageBox>
+#include <KStandardGuiItem>
 #include <QMimeData>
 #include <QWhatsThis>
 #include <QFileSystemWatcher>
 #include <QClipboard>
 
-#include <assert.h>
-#include <string.h>
+#include <cassert>
+#include <cstring>
 #include <unistd.h>
 #include <cstdlib>
 #include <sstream>
@@ -76,23 +65,23 @@ using namespace std;
 using namespace Qt;
 
 MainWindowGUI::MainWindowGUI(QApplication *stApp)
-	: stApp(stApp), centerWidget(0), centerWidgetLayout(0), bottomWidget(0),
-	  bottomWidgetLayout(0), workArea(0), workAreaLayout(0),
-	  frameBar(0), frameView(0), gotoMenuWidget(0), gotoMenuWidgetLayout(0),
-	  fileWatcher(0), editObserver(0),
-	  newAct(0), openAct(0), mostRecentAct(0), secondMostRecentAct(0),
-	  thirdMostRecentAct(0), saveAct(0), saveAsAct(0), videoAct(0), cinerellaAct(0),
-	  quitAct(0), undoAct(0), redoAct(0), cutAct(0), copyAct(0), pasteAct(0),
-	  gotoFrameAct(0), configureAct(0), whatsthisAct(0), aboutAct(0),
-	  helpAct(0),
-	  fileMenu(0), exportMenu(0), mostRecentMenu(0), editMenu(0),
-	  settingsMenu(0), languagesMenu(0), helpMenu(0), toolsMenu(0),
-	  framePreferencesMenu(0), preferencesMenu(0),
-	  gotoMenuCloseButton(0), numberDisplay(0), gotoSpinner(0),
-	  gotoFrameLabel(0),
-	  modelHandler(0), soundHandler(0), cameraHandler(0), editMenuHandler(0),
-	  languageHandler(0), runAnimationHandler(0),
-	  lastVisitedDir(getenv("PWD")) {
+	: stApp(stApp), centerWidget(nullptr), centerWidgetLayout(nullptr), bottomWidget(nullptr),
+	  bottomWidgetLayout(nullptr), workArea(nullptr), workAreaLayout(nullptr),
+	  frameBar(nullptr), frameView(nullptr), gotoMenuWidget(nullptr), gotoMenuWidgetLayout(nullptr),
+	  fileWatcher(nullptr),
+	  newAct(nullptr), openAct(nullptr), mostRecentAct(nullptr), secondMostRecentAct(nullptr),
+	  thirdMostRecentAct(nullptr), saveAct(nullptr), saveAsAct(nullptr), videoAct(nullptr), cinerellaAct(nullptr),
+	  quitAct(nullptr), undoAct(nullptr), redoAct(nullptr), cutAct(nullptr), copyAct(nullptr), pasteAct(nullptr),
+	  gotoFrameAct(nullptr), configureAct(nullptr), whatsthisAct(nullptr), aboutAct(nullptr),
+	  helpAct(nullptr),
+	  fileMenu(nullptr), exportMenu(nullptr), mostRecentMenu(nullptr), editMenu(nullptr),
+	  settingsMenu(nullptr), languagesMenu(nullptr), helpMenu(nullptr), toolsMenu(nullptr),
+	  framePreferencesMenu(nullptr), preferencesMenu(nullptr),
+	  gotoMenuCloseButton(nullptr), numberDisplay(nullptr), gotoSpinner(nullptr),
+	  gotoFrameLabel(nullptr),
+	  modelHandler(nullptr), soundHandler(nullptr), cameraHandler(nullptr), editMenuHandler(nullptr),
+	  languageHandler(nullptr), runAnimationHandler(nullptr),
+	  lastVisitedDir(QString::fromLocal8Bit(qgetenv("PWD"))) {
 
 	centerWidget = new QWidget;
 	centerWidget->setObjectName("CenterWidget");
@@ -127,10 +116,10 @@ void MainWindowGUI::ConstructUI() {
 	makeToolsMenu(workAreaLayout);
 	makeViews(workAreaLayout);
 	workArea->setLayout(workAreaLayout);
-	connect(runAnimationHandler, SIGNAL(playFrame(int,int)), frameView,
-			SLOT(updatePlayFrame(int,int)));
-	connect(frameBar, SIGNAL(newActiveFrame(int,int)), runAnimationHandler,
-			SLOT(stopAnimation()));
+	connect(runAnimationHandler, &RunAnimationHandler::playFrame, frameView,
+			&FrameView::updatePlayFrame);
+	connect(frameBar, &FrameBar::newActiveFrame,
+			runAnimationHandler, &RunAnimationHandler::stopAnimation);
 	makeGotoMenu(centerWidgetLayout);
 	centerWidget->setLayout(centerWidgetLayout);
 	setCentralWidget(centerWidget);
@@ -139,13 +128,13 @@ void MainWindowGUI::ConstructUI() {
 	createActions();
 	createMenus();
 	//These slots will activate/deactivate menu options based on the changes in the model.
-	connect(frameBar, SIGNAL(modelSizeChanged(int)), this,
-			SLOT(modelSizeChanged(int)));
-	connect(frameBar, SIGNAL(newActiveFrame(int, int)), this,
-			SLOT(updateNewActiveFrame(int, int)));
+	connect(frameBar, &FrameBar::modelSizeChanged, this,
+			&MainWindowGUI::modelSizeChanged);
+	connect(frameBar, &FrameBar::newActiveFrame, this,
+			&MainWindowGUI::updateNewActiveFrame);
 	// update paste menu item depending on what's on the clipboard
-	connect(QApplication::clipboard(), SIGNAL(dataChanged()), this,
-			SLOT(updatePasteEnabled()));
+	connect(QApplication::clipboard(), &QClipboard::dataChanged, this,
+			&MainWindowGUI::updatePasteEnabled);
 	setupDirectoryMonitoring();
 	//Mainwindow preferences.
 	setWindowIcon(QPixmap(windowicon));
@@ -163,98 +152,97 @@ void MainWindowGUI::ConstructUI() {
 
 
 MainWindowGUI::~MainWindowGUI() {
-	delete editObserver;
 }
 
 
-void MainWindowGUI::createHandlers(QApplication *stApp) {
-	languageHandler = new LanguageHandler( this, stApp );
-	connect( languageHandler, SIGNAL(languageChanged()), this, SLOT(retranslateStrings()) );
+void MainWindowGUI::createHandlers(QApplication *app) {
+	languageHandler = new LanguageHandler( this, app );
+	connect( languageHandler, &LanguageHandler::languageChanged, this, &MainWindowGUI::retranslateStrings );
 
 	runAnimationHandler = new RunAnimationHandler(this, statusBar(), frameBar);
-	connect(runAnimationHandler, SIGNAL(stopped(int, int, int)),
-			frameBar, SLOT(setSelection(int, int, int)));
+	connect(runAnimationHandler, &RunAnimationHandler::stopped,
+			frameBar, qOverload<int, int, int>(&FrameBar::setSelection));
 
 	modelHandler = new ModelHandler( this, this->statusBar(), frameBar, &lastVisitedDir );
-	connect( modelHandler, SIGNAL(modelChanged()), this, SLOT(activateMenuOptions()) );
+	connect( modelHandler, &ModelHandler::modelChanged, this, &MainWindowGUI::activateMenuOptions );
 
 	cameraHandler = new CameraHandler( this, this->statusBar(), modelHandler );
 
 	editMenuHandler = new EditMenuHandler( this, this->statusBar(), frameBar );
-	connect( editMenuHandler, SIGNAL(addFrames(const QStringList &)),
-			modelHandler, SLOT(addFrames(const QStringList &)) );
-	connect(editMenuHandler, SIGNAL(removeFrames()),
-			modelHandler, SLOT(removeFrames()));
-	connect(editMenuHandler, SIGNAL(undoOrRedo()),
-			this, SLOT(activateMenuOptions()));
+	connect( editMenuHandler, &EditMenuHandler::addFrames,
+			modelHandler, &ModelHandler::addFrames );
+	connect(editMenuHandler, &EditMenuHandler::removeFrames,
+			modelHandler, &ModelHandler::removeFrames);
+	connect(editMenuHandler, &EditMenuHandler::undoOrRedo,
+			this, &MainWindowGUI::activateMenuOptions);
 
 	soundHandler = new SoundHandler( this, this->statusBar(), frameBar,
-			this->lastVisitedDir.toLocal8Bit() );
+			this->lastVisitedDir );
 }
 
 
 void MainWindowGUI::setupDirectoryMonitoring() {
 	fileWatcher = new QFileSystemWatcher(this);
-	editObserver = new EditObserver(fileWatcher);
-	connect(fileWatcher, SIGNAL(fileChanged(const QString&)),
-			frameBar, SLOT(fileChanged(const QString&)));
-	connect(fileWatcher, SIGNAL(fileChanged(const QString&)),
-			frameView, SLOT(fileChanged(const QString&)));
-	DomainFacade::getFacade()->attach(editObserver);
+	editObserver = std::make_unique<EditObserver>(fileWatcher);
+	connect(fileWatcher, &QFileSystemWatcher::fileChanged,
+			frameBar, &FrameBar::fileChanged);
+	connect(fileWatcher, &QFileSystemWatcher::fileChanged,
+			frameView, &FrameView::fileChanged);
+	DomainFacade::getFacade()->attach(editObserver.get());
 }
 
 
 void MainWindowGUI::createAccelerators()
 {
 	QShortcut *nextFrameAccel = new QShortcut(QKeySequence(Qt::Key_L), this);
-	connect(nextFrameAccel, SIGNAL(activated()), frameBar, SLOT(selectNextFrame()));
+	connect(nextFrameAccel, &QShortcut::activated, frameBar, &FrameBar::selectNextFrame);
 	QShortcut *nextFrameAccel2 = new QShortcut(QKeySequence(Qt::Key_Right), this);
-	connect(nextFrameAccel2, SIGNAL(activated()), frameBar, SLOT(selectNextFrame()));
+	connect(nextFrameAccel2, &QShortcut::activated, frameBar, &FrameBar::selectNextFrame);
 	QShortcut *nextFrameSelectionAccel = new QShortcut(
 			QKeySequence(Qt::ShiftModifier | Qt::Key_L), this);
-	connect(nextFrameSelectionAccel, SIGNAL(activated()),
-			frameBar, SLOT(moveSelectionToNextFrame()));
+	connect(nextFrameSelectionAccel, &QShortcut::activated,
+			frameBar, &FrameBar::moveSelectionToNextFrame);
 	QShortcut *nextFrameSelectionAccel2 = new QShortcut(
 			QKeySequence(Qt::ShiftModifier | Qt::Key_Right), this);
-	connect(nextFrameSelectionAccel2, SIGNAL(activated()),
-			frameBar, SLOT(moveSelectionToNextFrame()));
+	connect(nextFrameSelectionAccel2, &QShortcut::activated,
+			frameBar, &FrameBar::moveSelectionToNextFrame);
 
 	QShortcut *previousFrameAccel = new QShortcut(QKeySequence(Qt::Key_J), this);
-	connect(previousFrameAccel, SIGNAL(activated()), frameBar, SLOT(selectPreviousFrame()));
+	connect(previousFrameAccel, &QShortcut::activated, frameBar, &FrameBar::selectPreviousFrame);
 	QShortcut *previousFrameAccel2 = new QShortcut(QKeySequence(Qt::Key_Left), this );
-	connect(previousFrameAccel2, SIGNAL(activated()), frameBar, SLOT(selectPreviousFrame()));
+	connect(previousFrameAccel2, &QShortcut::activated, frameBar, &FrameBar::selectPreviousFrame);
 	QShortcut *previousFrameSelectionAccel = new QShortcut(
 			QKeySequence(Qt::ShiftModifier | Qt::Key_J), this);
-	connect(previousFrameSelectionAccel, SIGNAL(activated()),
-			frameBar, SLOT(moveSelectionToPreviousFrame()));
+	connect(previousFrameSelectionAccel, &QShortcut::activated,
+			frameBar, &FrameBar::moveSelectionToPreviousFrame);
 	QShortcut *previousFrameSelectionAccel2 = new QShortcut(
 			QKeySequence(Qt::ShiftModifier | Qt::Key_Left), this);
-	connect(previousFrameSelectionAccel2, SIGNAL(activated()),
-			frameBar, SLOT(moveSelectionToPreviousFrame()));
+	connect(previousFrameSelectionAccel2, &QShortcut::activated,
+			frameBar, &FrameBar::moveSelectionToPreviousFrame);
 
 	QShortcut *nextSceneAccel = new QShortcut(QKeySequence(Qt::Key_O), this);
-	connect(nextSceneAccel, SIGNAL(activated()), frameBar, SLOT(selectNextScene()));
+	connect(nextSceneAccel, &QShortcut::activated, frameBar, &FrameBar::selectNextScene);
 
 	QShortcut *prevSceneAccel = new QShortcut(QKeySequence(Qt::Key_I), this);
-	connect(prevSceneAccel, SIGNAL(activated()), frameBar, SLOT(selectPreviousScene()));
+	connect(prevSceneAccel, &QShortcut::activated, frameBar, &FrameBar::selectPreviousScene);
 
 	QShortcut *toggleCameraAccel = new QShortcut(QKeySequence(Qt::Key_C), this);
-	connect(toggleCameraAccel, SIGNAL(activated()), cameraHandler, SLOT(toggleCamera()));
+	connect(toggleCameraAccel, &QShortcut::activated, cameraHandler, &CameraHandler::toggleCamera);
 
 	QShortcut *captureAccel = new QShortcut(QKeySequence(Qt::Key_Space), this);
-	connect(captureAccel, SIGNAL(activated()), cameraHandler, SLOT(captureFrame()));
+	connect(captureAccel, &QShortcut::activated, cameraHandler, &CameraHandler::captureFrame);
 
 	QShortcut *addFrameAccel = new QShortcut(QKeySequence(Qt::Key_F), this);
-	connect(addFrameAccel, SIGNAL(activated()), modelHandler, SLOT(chooseFrame()));
+	connect(addFrameAccel, &QShortcut::activated, modelHandler, &ModelHandler::chooseFrame);
 
 	QShortcut *newSceneAccel = new QShortcut(QKeySequence(Qt::ControlModifier | Qt::Key_E), this);
-	connect(newSceneAccel, SIGNAL(activated()), modelHandler, SLOT(newScene()));
+	connect(newSceneAccel, &QShortcut::activated, modelHandler, &ModelHandler::newScene);
 
 	QShortcut *removeFramesAccel = new QShortcut(QKeySequence(Qt::Key_Delete), this);
-	connect(removeFramesAccel, SIGNAL(activated()), modelHandler, SLOT(removeFrames()));
+	connect(removeFramesAccel, &QShortcut::activated, modelHandler, &ModelHandler::removeFrames);
 
 	QShortcut *removeSceneAccel = new QShortcut(QKeySequence(Qt::ShiftModifier | Qt::Key_Delete), this);
-	connect(removeSceneAccel, SIGNAL(activated()), modelHandler, SLOT(removeScene()));
+	connect(removeSceneAccel, &QShortcut::activated, modelHandler, &ModelHandler::removeScene);
 }
 
 
@@ -264,98 +252,98 @@ void MainWindowGUI::createActions()
 	newAct = new QAction(this);
 	newAct->setIcon(QPixmap(filenewicon));
 	newAct->setShortcut(QKeySequence(ControlModifier | Key_N));
-	connect(newAct, SIGNAL(triggered()), this, SLOT(newProject()));
+	connect(newAct, &QAction::triggered, this, &MainWindowGUI::newProject);
 
 	openAct = new QAction(this);
 	openAct->setIcon(QPixmap(fileopenicon));
 	openAct->setShortcut(QKeySequence(ControlModifier | Key_O));
-	connect(openAct, SIGNAL(triggered()), this, SLOT(openProject()));
+	connect(openAct, &QAction::triggered, this, qOverload<>(&MainWindowGUI::openProject));
 
 	mostRecentAct = new QAction(this);
 	mostRecentAct->setIcon(QPixmap(windowicon));
-	connect(mostRecentAct, SIGNAL(triggered()), this, SLOT(openMostRecent()));
+	connect(mostRecentAct, &QAction::triggered, this, &MainWindowGUI::openMostRecent);
 
 	secondMostRecentAct = new QAction(this);
 	secondMostRecentAct->setIcon(QPixmap(windowicon));
-	connect(secondMostRecentAct, SIGNAL(triggered()), this, SLOT(openSecondMostRecent()));
+	connect(secondMostRecentAct, &QAction::triggered, this, &MainWindowGUI::openSecondMostRecent);
 
 	thirdMostRecentAct = new QAction(this);
 	thirdMostRecentAct->setIcon(QPixmap(windowicon));
-	connect(thirdMostRecentAct, SIGNAL(triggered()), this, SLOT(openThirdMostRecent()));
+	connect(thirdMostRecentAct, &QAction::triggered, this, &MainWindowGUI::openThirdMostRecent);
 
 	saveAct = new QAction(this);
 	saveAct->setIcon(QPixmap(filesaveasicon));
 	saveAct->setShortcut(QKeySequence(ControlModifier | Key_S));
-	connect(saveAct, SIGNAL(triggered()), this, SLOT(saveProject()));
+	connect(saveAct, &QAction::triggered, this, &MainWindowGUI::saveProject);
 
 	saveAsAct = new QAction(this);
 	saveAsAct->setIcon(QPixmap(filesaveicon));
 	saveAsAct->setShortcut(QKeySequence(ControlModifier | ShiftModifier | Key_S));
-	connect(saveAsAct, SIGNAL(triggered()), this, SLOT(saveProjectAs()));
+	connect(saveAsAct, &QAction::triggered, this, &MainWindowGUI::saveProjectAs);
 
 	videoAct = new QAction(this);
 	videoAct->setShortcut(QKeySequence(ControlModifier | AltModifier | Key_V));
 	videoAct->setIcon(QPixmap(videoexport));
-	connect(videoAct, SIGNAL(triggered()), this, SLOT(exportToVideo()));
+	connect(videoAct, &QAction::triggered, this, &MainWindowGUI::exportToVideo);
 
 	cinerellaAct = new QAction(this);
 	cinerellaAct->setShortcut(QKeySequence(ControlModifier | AltModifier | Key_C));
 	cinerellaAct->setEnabled(false);
-	connect(cinerellaAct, SIGNAL(triggered()), this, SLOT(exportToCinerella()));
+	connect(cinerellaAct, &QAction::triggered, this, &MainWindowGUI::exportToCinerella);
 
 	quitAct = new QAction(this);
 	quitAct->setIcon(QPixmap(quiticon));
 	quitAct->setShortcut(QKeySequence(ControlModifier | Key_Q));
-	connect(quitAct, SIGNAL(triggered()), stApp, SLOT(quit()));
+	connect(quitAct, &QAction::triggered, stApp, &QCoreApplication::quit);
 
 	//Edit menu
 	undoAct = new QAction(this);
 	undoAct->setIcon(QPixmap(undoicon));
 	undoAct->setShortcut(QKeySequence(ControlModifier | Key_Z));
-	connect(undoAct, SIGNAL(triggered()), editMenuHandler, SLOT(undo()));
+	connect(undoAct, &QAction::triggered, editMenuHandler, &EditMenuHandler::undo);
 
 	redoAct = new QAction(this);
 	redoAct->setIcon(QPixmap(redoicon));
 	redoAct->setShortcut(QKeySequence(ControlModifier | ShiftModifier | Key_Z));
-	connect(redoAct, SIGNAL(triggered()), editMenuHandler, SLOT(redo()));
+	connect(redoAct, &QAction::triggered, editMenuHandler, &EditMenuHandler::redo);
 
 	cutAct = new QAction(this);
 	cutAct->setIcon(QPixmap(cuticon));
 	cutAct->setShortcut(QKeySequence(ControlModifier | Key_X));
-	connect(cutAct, SIGNAL(triggered()), editMenuHandler, SLOT(cut()));
+	connect(cutAct, &QAction::triggered, editMenuHandler, &EditMenuHandler::cut);
 
 	copyAct = new QAction(this);
 	copyAct->setIcon(QPixmap(copyicon));
 	copyAct->setShortcut(QKeySequence(ControlModifier | Key_C));
-	connect(copyAct, SIGNAL(triggered()), editMenuHandler, SLOT(copy()));
+	connect(copyAct, &QAction::triggered, editMenuHandler, &EditMenuHandler::copy);
 
 	pasteAct = new QAction(this);
 	pasteAct->setIcon(QPixmap(pasteicon));
 	pasteAct->setShortcut(QKeySequence(ControlModifier | Key_V));
-	connect(pasteAct, SIGNAL(triggered()), editMenuHandler, SLOT(paste()));
+	connect(pasteAct, &QAction::triggered, editMenuHandler, &EditMenuHandler::paste);
 
 	gotoFrameAct = new QAction(this);
 	gotoFrameAct->setShortcut(QKeySequence(ControlModifier | Key_G));
-	connect(gotoFrameAct, SIGNAL(triggered()), gotoMenuWidget, SLOT(show()));
+	connect(gotoFrameAct, &QAction::triggered, gotoMenuWidget, &QWidget::show);
 
 	configureAct = new QAction(this);
 	configureAct->setIcon(QPixmap(configureicon));
 	configureAct->setShortcut(QKeySequence(ControlModifier | Key_P));
-	connect(configureAct, SIGNAL(triggered()), this, SLOT(showPreferencesMenu()));
+	connect(configureAct, &QAction::triggered, this, &MainWindowGUI::showPreferencesMenu);
 
 	//Help menu
 	whatsthisAct = new QAction(this);
 	whatsthisAct->setIcon(QPixmap(whatsthisicon));
 	whatsthisAct->setShortcut(QKeySequence(ShiftModifier | Key_F1));
-	connect(whatsthisAct, SIGNAL(triggered()), this, SLOT(whatsThis()));
+	connect(whatsthisAct, &QAction::triggered, this, &MainWindowGUI::whatsThis);
 
 	helpAct = new QAction(this);
 	helpAct->setShortcut(QKeySequence(Key_F1));
-	connect(helpAct, SIGNAL(triggered()), this, SLOT(showHelpDialog()));
+	connect(helpAct, &QAction::triggered, this, &MainWindowGUI::showHelpDialog);
 
 	aboutAct = new QAction(this);
 	aboutAct->setIcon(QPixmap(windowicon));
-	connect(aboutAct, SIGNAL(triggered()), this, SLOT(showAboutDialog()));
+	connect(aboutAct, &QAction::triggered, this, &MainWindowGUI::showAboutDialog);
 }
 
 
@@ -399,16 +387,16 @@ void MainWindowGUI::makeToolsMenu(QHBoxLayout *layout)
 			frameBar);
 	layout->addWidget(toolsMenu);
 
-	connect(frameBar, SIGNAL(modelSizeChanged(int)),
-			toolsMenu, SLOT(fixNavigationButtons(int)));
-	connect(cameraHandler, SIGNAL(cameraStateChanged(bool)),
-			toolsMenu, SLOT(cameraOn(bool)));
+	connect(frameBar, &FrameBar::modelSizeChanged,
+			toolsMenu, &ToolsMenu::fixNavigationButtons);
+	connect(cameraHandler, &CameraHandler::cameraStateChanged,
+			toolsMenu, &ToolsMenu::cameraOn);
 }
 
 
 void MainWindowGUI::makePreferencesMenu(QVBoxLayout *layout)
 {
-	framePreferencesMenu = new FramePreferencesMenu(0, soundHandler, frameBar);
+	framePreferencesMenu = new FramePreferencesMenu(nullptr, soundHandler, frameBar);
 	layout->addWidget(framePreferencesMenu);
 	frameBar->setPreferencesMenu(framePreferencesMenu);
 	framePreferencesMenu->hide();
@@ -431,19 +419,20 @@ void MainWindowGUI::makeGotoMenu(QVBoxLayout *layout)
 	gotoSpinner->setMaximumWidth(60);
 	gotoSpinner->setRange(1, 1);
 
-	connect(frameBar, SIGNAL(newActiveFrame(int,int)), gotoSpinner, SLOT(setValue(int)));
-	connect(frameBar, SIGNAL(modelSizeChanged(int)),
-			gotoSpinner, SLOT(setMaximumValue(int)));
-	connect(frameBar, SIGNAL(newMaximumValue(int)), gotoSpinner, SLOT(setMaximumValue(int)));
-	connect(gotoSpinner, SIGNAL(spinBoxTriggered(int)), editMenuHandler, SLOT(gotoFrame(int)));
-	connect(gotoSpinner, SIGNAL(spinBoxCanceled()),editMenuHandler, SLOT(closeGotoMenu()));
+	connect(frameBar, &FrameBar::newActiveFrame,
+			gotoSpinner, &FlexibleSpinBox::setIndexSecond);
+	connect(frameBar, &FrameBar::modelSizeChanged,
+			gotoSpinner, &FlexibleSpinBox::setMaximumValue);
+	connect(frameBar, &FrameBar::newMaximumValue, gotoSpinner, &FlexibleSpinBox::setMaximumValue);
+	connect(gotoSpinner, &FlexibleSpinBox::spinBoxTriggered, editMenuHandler, &EditMenuHandler::gotoFrame);
+	connect(gotoSpinner, &FlexibleSpinBox::spinBoxCanceled,editMenuHandler, &EditMenuHandler::closeGotoMenu);
 
 	gotoMenuCloseButton = new QPushButton;
 	gotoMenuCloseButton->setIcon(QPixmap(closeicon));
 	gotoMenuCloseButton->setFlat(true);
 	gotoMenuCloseButton->setMinimumSize(16, 16);
 	gotoMenuCloseButton->setMaximumSize(16, 16);
-	connect(gotoMenuCloseButton, SIGNAL(clicked()), gotoMenuWidget, SLOT(hide()));
+	connect(gotoMenuCloseButton, &QAbstractButton::clicked, gotoMenuWidget, &QWidget::hide);
 
 	gotoMenuWidgetLayout->addWidget(gotoFrameLabel);
 	gotoMenuWidgetLayout->addWidget(gotoSpinner);
@@ -462,7 +451,8 @@ void MainWindowGUI::makeStatusBar()
 	numberDisplay = new QLabel;
 	numberDisplay->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
 	numberDisplay->setContentsMargins(0, 0, 0, 0);
-	connect(frameBar, SIGNAL(newActiveFrame(const QString &)), numberDisplay, SLOT(setText(const QString &)));
+	connect(frameBar, &FrameBar::newActiveFrameText,
+			numberDisplay, &QLabel::setText);
 	this->statusBar()->addPermanentWidget(numberDisplay);
 }
 
@@ -475,19 +465,19 @@ void MainWindowGUI::makeViews(QHBoxLayout *layout)
 	frameView->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 	layout->addWidget(frameView);
 
-	connect( frameView, SIGNAL(cameraReady()), cameraHandler, SLOT(switchToVideoView()));
-	connect(cameraHandler, SIGNAL(capturedFrame()), this, SLOT(activateMenuOptions()));
+	connect( frameView, &FrameView::cameraReady, cameraHandler, &CameraHandler::switchToVideoView);
+	connect(cameraHandler, &CameraHandler::capturedFrame, this, &MainWindowGUI::activateMenuOptions);
 
 	cameraHandler->setFrameView(frameView);
-	connect(frameBar, SIGNAL(newActiveFrame(int,int)),
-			frameView, SLOT(updateNewActiveFrame(int,int)));
-	connect(stApp, SIGNAL(aboutToQuit()), frameView, SLOT(off()));
+	connect(frameBar, &FrameBar::newActiveFrame,
+			frameView, &FrameView::updateNewActiveFrame);
+	connect(stApp, &QCoreApplication::aboutToQuit, frameView, &FrameView::off);
 }
 
 
 void MainWindowGUI::retranslateStrings()
 {
-	Logger::get().logDebug("Retranslating strings");
+	qCDebug(STOPMOTION_LOG, "Retranslating strings");
 
 	//The actions caption texts
 	newAct->setText(tr("&New"));
@@ -510,7 +500,7 @@ void MainWindowGUI::retranslateStrings()
 
 	//Other widgets
 	numberDisplay->setText(tr("Frame number: ") +
-			QString("%1").arg(frameBar->getActiveFrame() + 1));
+			QStringLiteral("%1").arg(frameBar->getActiveFrame() + 1));
 	gotoFrameLabel->setText(tr("Go to frame:"));
 
 	//Tooltip and whatsthis texts
@@ -769,20 +759,20 @@ void MainWindowGUI::retranslateHelpText()
 MainWindowGUI::SaveDialogResult MainWindowGUI::saveIfNecessary() {
 	bool b = DomainFacade::getFacade()->isUnsavedChanges();
 	if (b) {
-		QMessageBox::StandardButton save = QMessageBox::question(
-				this, tr("Unsaved changes"),
-				tr("There are unsaved changes. Do you want to save?"),
-				QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
-		if (save == QMessageBox::Save) {
+		const KMessageBox::ButtonCode save = KMessageBox::warningTwoActionsCancel(
+				this, tr("There are unsaved changes. Do you want to save?"),
+				tr("Unsaved changes"), KStandardGuiItem::save(),
+				KStandardGuiItem::discard());
+		if (save == KMessageBox::PrimaryAction) {
 			if (saveProject())
 				return saveDialogSave;
 			// User requested a save but cancelled the "Save As" dialog.
 			// This counts as a cancel.
 			return saveDialogCancel;
 		}
-		else if (save == QMessageBox::Cancel)
+		else if (save == KMessageBox::Cancel)
 			return saveDialogCancel;
-		// else save == QMessageBox::Discard
+		// else discard
 	}
 	return saveDialogDiscard;
 }
@@ -807,7 +797,7 @@ void MainWindowGUI::openProject() {
 			getOpenFileName(this,
 					tr("Choose project file"),
 					lastVisitedDir,
-					"Stopmotion (*.sto)");
+					QStringLiteral("Stopmotion (*.sto)"));
 		if ( !file.isNull() ) {
 			doOpenProject( file.toLocal8Bit().constData() );
 		}
@@ -826,12 +816,22 @@ void MainWindowGUI::updateNewActiveFrame(int, int frame) {
 
 void MainWindowGUI::updatePasteEnabled() {
 	const QMimeData *mimeData = QApplication::clipboard()->mimeData();
-	pasteAct->setEnabled(mimeData->hasUrls());
+	pasteAct->setEnabled(mimeData && mimeData->hasUrls());
 }
 
 void MainWindowGUI::doOpenProject(const char* projectFile) {
-	assert(projectFile != NULL);
-	DomainFacade::getFacade()->openProject(projectFile);
+	assert(projectFile != nullptr);
+	DomainFacade* facade = DomainFacade::getFacade();
+	try {
+		facade->openProject(projectFile);
+	} catch (UiException& e) {
+		facade->getFrontend()->handleException(e);
+		return;
+	} catch (std::exception& e) {
+		KMessageBox::error(this,
+				QString::fromLocal8Bit(e.what()), tr("Could not open the project"));
+		return;
+	}
 	frameView->workspaceCleared();
 	saveAsAct->setEnabled(true);
 	saveAct->setEnabled(false);
@@ -871,12 +871,28 @@ void MainWindowGUI::openThirdMostRecent()
 }
 
 
+bool MainWindowGUI::doSaveProject(const char* projectFile) {
+	DomainFacade* facade = DomainFacade::getFacade();
+	try {
+		facade->saveProject(projectFile);
+	} catch (UiException& e) {
+		facade->getFrontend()->handleException(e);
+		return false;
+	} catch (std::exception& e) {
+		KMessageBox::error(this,
+				QString::fromLocal8Bit(e.what()), tr("Could not save the project"));
+		return false;
+	}
+	return true;
+}
+
 bool MainWindowGUI::saveProjectAs() {
 	QString file = QFileDialog::getSaveFileName(this,
-			tr("Save As"), lastVisitedDir, "Stopmotion (*.sto)");
+			tr("Save As"), lastVisitedDir, QStringLiteral("Stopmotion (*.sto)"));
 	if ( file.isNull() )
 		return false;
-	DomainFacade::getFacade()->saveProject(file.toLocal8Bit());
+	if (!doSaveProject(file.toLocal8Bit().constData()))
+		return false;
 	saveAct->setEnabled(false);
 	setTitle(false);
 	updateMostRecentMenu();
@@ -887,8 +903,7 @@ bool MainWindowGUI::saveProjectAs() {
 bool MainWindowGUI::saveProject() {
 	const char *file = DomainFacade::getFacade()->getProjectFile();
 	if (file) {
-		DomainFacade::getFacade()->saveProject(file);
-		return true;
+		return doSaveProject(file);
 	}
 	return saveProjectAs();
 }
@@ -899,14 +914,14 @@ void MainWindowGUI::exportToVideo()
 	PreferencesTool *prefs = PreferencesTool::get();
 	int active = prefs->getPreference("activeEncoder", -1);
 	if ( active == -1 ) {
-		QMessageBox::StandardButton ret = QMessageBox::warning(this,
-			tr("Warning"),
+		const KMessageBox::ButtonCode ret = KMessageBox::questionTwoActions(this,
 			tr("Cannot find any registered encoder to be used for\n"
 			   "video export. This can be set in the preferences\n"
 			   "menu. Export to video will not be possible until you\n"
 			   "have set an encoder to use. Do you want to set it now?"),
-			QMessageBox::Yes | QMessageBox::No);
-		if (ret == QMessageBox::Yes) {
+			tr("Warning"), KStandardGuiItem::configure(),
+			KStandardGuiItem::cancel());
+		if (ret == KMessageBox::PrimaryAction) {
 			showPreferencesMenu();
 		}
 	}
@@ -934,10 +949,8 @@ void MainWindowGUI::exportToVideo()
 		if (output.get() && *output.get()) {
 			enc.setOutputFile(output.get());
 		} else {
-			QString file = QFileDialog::
-				getSaveFileName(this,
-						tr("Export to video file"),
-						lastVisitedDir);
+			QString file = VideoFileDialog::getSaveFileName(this,
+					tr("Export to video file"), lastVisitedDir);
 			if ( file.isEmpty() ) {
 				isCanceled = true;
 			} else {
@@ -950,12 +963,12 @@ void MainWindowGUI::exportToVideo()
 					frameView->getPlaybackSpeed());
 		}
 		else if (!isCanceled){
-			QMessageBox::StandardButton ret = QMessageBox::warning(this,
-					tr("Warning"),
+			const KMessageBox::ButtonCode ret = KMessageBox::questionTwoActions(this,
 					tr("The registered encoder is not valid. Do you want\n"
 					"to check your settings in the preferences menu?"),
-					QMessageBox::Yes | QMessageBox::No);
-			if (ret == QMessageBox::Yes) {
+					tr("Warning"), KStandardGuiItem::configure(),
+					KStandardGuiItem::cancel());
+			if (ret == KMessageBox::PrimaryAction) {
 				showPreferencesMenu();
 			}
 		}
@@ -966,7 +979,7 @@ void MainWindowGUI::exportToCinerella()
 {
 	QString file = QFileDialog::
 		getSaveFileName(this,
-				tr("Export to file"), lastVisitedDir, "Cinerella (*.XXX)");
+				tr("Export to file"), lastVisitedDir, QStringLiteral("Cinerella (*.XXX)"));
 
 	if ( !file.isNull() ) {
 		DomainFacade::getFacade()->exportToCinerella( file.toLocal8Bit().constData() );
@@ -982,7 +995,7 @@ void MainWindowGUI::whatsThis()
 
 void MainWindowGUI::dragEnterEvent ( QDragEnterEvent * event)
 {
-	Logger::get().logDebug("Drag entering application");
+	qCDebug(STOPMOTION_LOG, "Drag entering application");
 	if ( event->mimeData()->hasUrls() ) {
 		event->accept();
 	}
@@ -994,15 +1007,15 @@ void MainWindowGUI::dragEnterEvent ( QDragEnterEvent * event)
 
 void MainWindowGUI::dropEvent(QDropEvent *event)
 {
-	Logger::get().logDebug("Drop inside the application");
+	qCDebug(STOPMOTION_LOG, "Drop inside the application");
 	if ( event->mimeData()->hasUrls() ) {
 		QStringList fileNames;
 		QList<QUrl> urls = event->mimeData()->urls();
 		int numFrames = urls.size();
 		for (int i = 0; i < numFrames; ++i) {
 			fileNames.append(urls[i].toLocalFile());
-			modelHandler->addFrames(fileNames);
 		}
+		modelHandler->addFrames(fileNames);
 
 	}
 }
@@ -1022,7 +1035,7 @@ void MainWindowGUI::keyPressEvent( QKeyEvent *k )
 		}
 		case Key_A:
 		{
-			DomainFacade* facade = DomainFacade::getFacade();
+			const DomainFacade* facade = DomainFacade::getFacade();
 			int scene = frameBar->getActiveScene();
 			if(0 <= scene) {
 				int sceneSize = facade->getSceneSize(scene);
@@ -1077,7 +1090,7 @@ void MainWindowGUI::setTitle(bool modified) {
 	} else {
 		title.append("Stopmotion");
 	}
-	setWindowTitle(title.c_str());
+	setWindowTitle(QString::fromLocal8Bit(title.c_str()));
 }
 
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2021-2026 Linuxstopmotion contributors; see the AUTHORS file for details
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 if(BUILD_TESTING)
   add_library(oomtestutil
     SHARED
@@ -7,22 +10,21 @@ if(BUILD_TESTING)
     _GNU_SOURCE)
   set_target_properties(oomtestutil
     PROPERTIES
-    POSITION_INDEPENDENT_CODE TRUE)
-  target_link_libraries(oomtestutil
-    PUBLIC
-    ${DL_LIBRARY_PATH})
+    POSITION_INDEPENDENT_CODE TRUE
+    CXX_VISIBILITY_PRESET default
+    VISIBILITY_INLINES_HIDDEN OFF)
 
   add_library(oomteststub
+    STATIC
     oomteststub.cpp)
   target_compile_definitions(oomteststub
     PUBLIC
     _GNU_SOURCE)
   set_target_properties(oomteststub
     PROPERTIES
-    POSITION_INDEPENDENT_CODE TRUE)
-  target_link_libraries(oomteststub
-    PUBLIC
-    ${DL_LIBRARY_PATH})
+    POSITION_INDEPENDENT_CODE TRUE
+    CXX_VISIBILITY_PRESET default
+    VISIBILITY_INLINES_HIDDEN OFF)
 
   add_executable(test-stopmotion
     tmain.cpp
@@ -37,6 +39,7 @@ if(BUILD_TESTING)
     tstopmotionundo.cpp
     ../domain/undo/filelogger.cpp
     ../domain/undo/command.cpp
+    ../domain/undo/undoredoobserver.cpp
     ../domain/undo/commandlogger.cpp
     ../domain/undo/executor.cpp
     ../domain/undo/addallcommands.cpp
@@ -72,32 +75,31 @@ if(BUILD_TESTING)
     ../application/externalcommand.cpp
     ../foundation/stringwriter.cpp
     ../foundation/uiexception.cpp
-    ../foundation/logger.cpp
+    ${STOPMOTION_DEBUG_SOURCES}
     )
 
   # link to Qt libraries
   target_link_libraries(test-stopmotion
-    PUBLIC
+    PRIVATE
     Qt6::Core
     Qt6::Widgets
     Qt6::Multimedia
+    Qt6::Xml
     Qt6::Test
     )
-  # link to LibXml2
+  # link to libVorbisFile, KArchive
   target_link_libraries(test-stopmotion
-    PUBLIC LibXml2::LibXml2)
-  # link to libVorbisFile, libtar
-  target_link_libraries(test-stopmotion
-    PUBLIC
+    PRIVATE
     oomtestutil oomteststub
-    ${VORBISFILE_LIBRARY_PATH}
-    LibArchive::LibArchive
-    ${DL_LIBRARY_PATH}
+    PkgConfig::VorbisFile
+    KF6::Archive
+    KF6::WidgetsAddons
     )
 
   target_include_directories(test-stopmotion
-    PUBLIC
-    ${CMAKE_SOURCE_DIR})
+    PRIVATE
+    ${PROJECT_SOURCE_DIR}
+    ${PROJECT_BINARY_DIR})
 
   # add test executable to CTest suite
   add_test(

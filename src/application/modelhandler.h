@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2014 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2014 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef MODELHANDLER_H
 #define MODELHANDLER_H
 
@@ -45,24 +30,24 @@ public:
 	 * @param lastVisitedDir the last visited directory
 	 * @param name the name of the ModelHander
 	 */
-	ModelHandler( QObject *parent = 0, QStatusBar *sb = 0, FrameBar *frameBar = 0,
-			QString *lastVisitedDir = 0, const char *name = 0 );
+	explicit ModelHandler( QObject *parent = nullptr, QStatusBar *sb = nullptr, FrameBar *frameBar = nullptr,
+			QString *lastVisitedDir = nullptr, const char *name = nullptr );
 
 	/**
 	 * Cleans up after the modelhandler.
 	 */
-	~ModelHandler();
+	~ModelHandler() override;
 
 	/**
 	 * Function for setting the button used for removing frames. This button is
 	 * needed for checking if it is enabled when attempting to remove frames with
 	 * the delete key.
-	 * @param removeFramesButton the button used for removing frames.
+	 * @param button the button used for removing frames.
 	 */
-	void setRemoveFramesButton(QPushButton *removeFramesButton);
+	void setRemoveFramesButton(QPushButton *button);
 
 
-public slots:
+public Q_SLOTS:
 	/**
 	 * Brings up a dialog so that the user can choose a file to load.
 	 */
@@ -110,7 +95,7 @@ private:
 	QFileDialog* fileDialog;
 	QString *lastVisitedDir;
 
-signals:
+Q_SIGNALS:
 	/**
 	 * Notified when the model is changed.
 	 */

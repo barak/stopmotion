@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2013-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "testundo.h"
 
@@ -29,13 +14,13 @@
 #include "src/domain/animation/errorhandler.h"
 #include "src/foundation/stringwriter.h"
 
-#include <stdlib.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstring>
 #include <sstream>
-#include <stdio.h>
+#include <cstdio>
 #include <cerrno>
 #include <exception>
-#include <assert.h>
+#include <cassert>
 #include <unistd.h>
 
 #include <QTest>
@@ -48,8 +33,8 @@ class StringLoggerWrapper: public CommandLogger {
 	std::string pending;
 	int committedUpTo;
 public:
-	StringLoggerWrapper(std::string* output) :
-			delegate(0), out(output), committedUpTo(0) {
+	explicit StringLoggerWrapper(std::string* output) :
+			delegate(nullptr), out(output), committedUpTo(0) {
 	}
 	/**
 	 * Create a logger that writes to a std::string and also passes writes
@@ -60,12 +45,12 @@ public:
 	StringLoggerWrapper(std::string* output, CommandLogger* wrapped) :
 			delegate(wrapped), out(output), committedUpTo(0) {
 	}
-	StringLoggerWrapper(const StringLoggerWrapper&); // unimplemented
-	StringLoggerWrapper& operator=(const StringLoggerWrapper&); // unimplemented
-	~StringLoggerWrapper() {
+	StringLoggerWrapper(const StringLoggerWrapper&) = delete;
+	StringLoggerWrapper& operator=(const StringLoggerWrapper&) = delete;
+	~StringLoggerWrapper() override {
 	}
-	void setOutputString(std::string* output) {
-		out = output;
+	void setOutputString(std::string* str) {
+		out = str;
 	}
 	void output(std::string* to) {
 		if (to)
@@ -73,26 +58,26 @@ public:
 		pending.erase(0, committedUpTo);
 		committedUpTo = 0;
 	}
-	void writePendingCommand(const char* command) {
+	void writePendingCommand(const char* command) override {
 		pending.resize(committedUpTo);
 		pending.append(command);
 		pending.append("!\n");
 		if (delegate)
 			delegate->writePendingCommand(command);
 	}
-	void commit() {
+	void commit() override {
 		committedUpTo = pending.length();
 		if (delegate)
 			delegate->commit();
 		output(out);
 	}
-	void writePendingUndo() {
+	void writePendingUndo() override {
 		pending.resize(committedUpTo);
 		pending.append("--undo---\n");
 		if (delegate)
 			delegate->writePendingUndo();
 	}
-	void writePendingRedo() {
+	void writePendingRedo() override {
 		pending.resize(committedUpTo);
 		pending.append("--redo---\n");
 		if (delegate)
@@ -101,7 +86,7 @@ public:
 	void setDelegate(CommandLogger* newLogger) {
 		delegate = newLogger;
 	}
-	void flush() {
+	void flush() override {
 		output(out);
 		if (delegate)
 			delegate->flush();
@@ -123,11 +108,11 @@ class ExecutorStep {
 	std::string log[2];
 	StringLoggerWrapper stringLogger;
 	RandomSource final;
-	void setup(Executor& e, CommandLogger* logger, int whichLog) {
+	void setup(Executor& e, CommandLogger* delegate, int whichLog) {
 		cancelAnyMallocFailure();
 		log[whichLog].clear();
 		stringLogger.setOutputString(&log[whichLog]);
-		stringLogger.setDelegate(logger);
+		stringLogger.setDelegate(delegate);
 		e.setCommandLogger(&stringLogger);
 	}
 	int activeLog;
@@ -166,7 +151,7 @@ public:
 	static int failureCount() {
 		return failures;
 	}
-	ExecutorStep(ExecutorStep* following)
+	explicit ExecutorStep(ExecutorStep* following)
 		: mallocCount(0), previous(following), stringLogger(&log[0]),
 		  activeLog(0) {
 	}
@@ -175,7 +160,7 @@ public:
 	virtual const char* name() const = 0;
 	virtual void doStep(Executor& e, RandomSource& rng) = 0;
 	virtual CommandLogger* logger() {
-		return 0;
+		return nullptr;
 	}
 	virtual void cleanup() {
 	}
@@ -198,19 +183,19 @@ public:
 	 * Runs this series of steps and {@a other} and tests the results against
 	 * one another. {@a other} is run first.
 	 */
-	void runAndCheck(const char* name, ExecutorStep& other, Executor& executor,
+	void runAndCheck(const char* testName, ExecutorStep& other, Executor& executor,
 			ModelTestHelper& helper, RandomSource rng, int testNum) {
 		RandomSource r2 = rng;
 		try {
 			other.run(executor, rng, 0);
 		} catch (std::exception& e) {
 			other.cleanup();
-			std::string log;
-			other.getLog(log, 0);
+			std::string logText;
+			other.getLog(logText, 0);
 			std::ostringstream ss;
-			ss << "Failed to run 'other' step in test '" << name
+			ss << "Failed to run 'other' step in test '" << testName
 					<< "' on iteration " << testNum
-					<< "\nSuccessful log:" << log;
+					<< "\nSuccessful log:" << logText;
 			std::string s = ss.str();
 			QFAIL(s.c_str());
 		}
@@ -227,7 +212,7 @@ public:
 			std::string logS2;
 			getLog(logS2, 1);
 			std::ostringstream ss;
-			ss << "Failed to run 'this' step in test '" << name
+			ss << "Failed to run 'this' step in test '" << testName
 					<< "' on iteration " << testNum
 					<< "\nOther log:" << logS1
 					<< "\nSuccessful portion of 'this' log:" << logS2;
@@ -243,7 +228,7 @@ public:
 			std::string logS2;
 			getLog(logS2, 1);
 			std::ostringstream ss;
-			ss << "Failed test '" << name << "' on iteration " << testNum
+			ss << "Failed test '" << testName << "' on iteration " << testNum
 					<< "\nTesting:" << logS1 << "\nAgainst:" << logS2;
 			std::string model2;
 			helper.dumpModel(model2, executor);
@@ -258,7 +243,7 @@ public:
 	 * Just like runAndCheck but pre-runs this.run. Useful if "this" contains a
 	 * FailingStep (whose delegate needs to be pre-run).
 	 */
-	void runAndCheckWithPreRun(const char* name, ExecutorStep& other, Executor& executor,
+	void runAndCheckWithPreRun(const char* testName, ExecutorStep& other, Executor& executor,
 			ModelTestHelper& helper, RandomSource rng, int testNum) {
 		RandomSource r1 = rng;
 		try {
@@ -270,7 +255,7 @@ public:
 			std::string logS2;
 			getLog(logS2, 0);
 			std::ostringstream ss;
-			ss << "Failed to pre-run 'this' step in test '" << name
+			ss << "Failed to pre-run 'this' step in test '" << testName
 					<< "' on iteration " << testNum
 					<< "\nOther log:" << logS1
 					<< "\nSuccessful portion of 'this' log:" << logS2;
@@ -278,7 +263,7 @@ public:
 			QFAIL(s.c_str());
 		}
 		cleanup();
-		runAndCheck(name, other, executor, helper, rng, testNum);
+		runAndCheck(testName, other, executor, helper, rng, testNum);
 	}
 };
 
@@ -321,17 +306,16 @@ class FailingStep : public ExecutorStep {
 	int totalFails;
 	int noMallocsToFailCount;
 public:
-	FailingStep(ExecutorStep* delegate)
-		: ExecutorStep(delegate? delegate->getPrevious() : 0),
+	explicit FailingStep(ExecutorStep* delegate)
+		: ExecutorStep(delegate? delegate->getPrevious() : nullptr),
 		  del(delegate), nameString("failing "), fail(false),
 		  totalFails(0), noMallocsToFailCount(0) {
 		nameString.append(del->name());
-		nameString.c_str();
 	}
-	const char* name() const {
+	const char* name() const override {
 		return nameString.c_str();
 	}
-	CommandLogger* logger() {
+	CommandLogger* logger() override {
 		return del->logger();
 	}
 	bool failed() const {
@@ -343,7 +327,7 @@ public:
 	int noMallocsCount() const {
 		return noMallocsToFailCount;
 	}
-	void doStep(Executor& e, RandomSource& rng) {
+	void doStep(Executor& e, RandomSource& rng) override {
 		fail = false;
 		long mallocCount = del->getMallocCount();
 		if (mallocCount < 1) {
@@ -361,7 +345,7 @@ public:
 		}
 		cancelAnyMallocFailure();
 	}
-	void cleanup() {
+	void cleanup() override {
 		del->cleanup();
 	}
 };
@@ -369,37 +353,37 @@ public:
 class ExecutorInit : public ExecutorStep {
 	ModelTestHelper& mth;
 public:
-	ExecutorInit(ModelTestHelper& helper) : ExecutorStep(0), mth(helper) {
+	explicit ExecutorInit(ModelTestHelper& helper) : ExecutorStep(nullptr), mth(helper) {
 	}
-	const char* name() const {
+	const char* name() const override {
 		return "initialize";
 	}
-	void doStep(Executor& e, RandomSource&) {
+	void doStep(Executor& e, RandomSource&) override {
 		mth.resetModel(e);
 	}
 };
 
 class ExecutorConstruct : public ExecutorStep {
 public:
-	ExecutorConstruct(ExecutorStep* following) : ExecutorStep(following) {
+	explicit ExecutorConstruct(ExecutorStep* following) : ExecutorStep(following) {
 	}
-	const char* name() const {
+	const char* name() const override {
 		return "constructive commands";
 	}
-	void doStep(Executor& e, RandomSource& rng) {
+	void doStep(Executor& e, RandomSource& rng) override {
 		e.executeRandomConstructiveCommands(rng);
 	}
 };
 
 class ClearHistory : public ExecutorStep {
 public:
-	ClearHistory(ExecutorStep* following)
+	explicit ClearHistory(ExecutorStep* following)
 		: ExecutorStep(following) {
 	}
-	const char* name() const {
+	const char* name() const override {
 		return "clear history";
 	}
-	void doStep(Executor& e, RandomSource&) {
+	void doStep(Executor& e, RandomSource&) override {
 		e.clearHistory();
 	}
 };
@@ -409,32 +393,29 @@ class ExecutorDo : public ExecutorStep {
 	int max;
 	FileCommandLogger fLogger;
 	const char* logFName;
-	FILE* fh;
 public:
 	ExecutorDo(ExecutorStep* following, const char* logFileName)
-		: ExecutorStep(following), min(1), max(40), logFName(logFileName),
-		  fh(0) {
+		: ExecutorStep(following), min(1), max(40), logFName(logFileName) {
 	}
 	void setMinimumAndMaximumCommands(int minimum, int maximum) {
 		min = minimum;
 		max = maximum;
 	}
-	const char* name() const {
+	const char* name() const override {
 		return "random commands";
 	}
-	void doStep(Executor& e, RandomSource& rng) {
-		fh = fileOpen(logFName, "w");
+	void doStep(Executor& e, RandomSource& rng) override {
+		FILE* fh = fileOpen(logFName, "w");
 		assert(fh);
 		fLogger.setLogFile(fh);
 		int cc;
 		e.executeRandomCommands(cc, rng, min, max);
 	}
-	void cleanup() {
+	void cleanup() override {
 		fLogger.getLogger()->flush();
-		fLogger.setLogFile(0);
-		fh = 0;
+		fLogger.setLogFile(nullptr);
 	}
-	CommandLogger* logger() {
+	CommandLogger* logger() override {
 		return fLogger.getLogger();
 	}
 };
@@ -442,17 +423,16 @@ public:
 class ExecutorDoesAndRandomUndoesAndRedoes : public ExecutorStep {
 	FileCommandLogger fLogger;
 	const char* logFName;
-	FILE* fh;
 public:
 	ExecutorDoesAndRandomUndoesAndRedoes(ExecutorStep* following,
 			const char* logFileName)
-		: ExecutorStep(following), logFName(logFileName), fh(0) {
+		: ExecutorStep(following), logFName(logFileName) {
 	}
-	const char* name() const {
+	const char* name() const override {
 		return "random undoes and redoes";
 	}
-	void doStep(Executor& e, RandomSource& rng) {
-		fh = fileOpen(logFName, "w");
+	void doStep(Executor& e, RandomSource& rng) override {
+		FILE* fh = fileOpen(logFName, "w");
 		assert(fh);
 		fLogger.setLogFile(fh);
 		int commandCount = 0;
@@ -467,23 +447,22 @@ public:
 		}
 		e.executeRandomCommands(commandCount, rng, 1, 3);
 	}
-	void cleanup() {
-		fLogger.setLogFile(0);
-		fh = 0;
+	void cleanup() override {
+		fLogger.setLogFile(nullptr);
 	}
-	CommandLogger* logger() {
+	CommandLogger* logger() override {
 		return fLogger.getLogger();
 	}
 };
 
 class ExecutorUndoAll : public ExecutorStep {
 public:
-	ExecutorUndoAll(ExecutorStep* following) : ExecutorStep(following) {
+	explicit ExecutorUndoAll(ExecutorStep* following) : ExecutorStep(following) {
 	}
-	const char* name() const {
+	const char* name() const override {
 		return "undo all";
 	}
-	void doStep(Executor& e, RandomSource&) {
+	void doStep(Executor& e, RandomSource&) override {
 		while (e.canUndo()) {
 			e.undo();
 		}
@@ -492,40 +471,40 @@ public:
 
 class ExecutorRedoAll : public ExecutorStep {
 public:
-	ExecutorRedoAll(ExecutorStep* following) : ExecutorStep(following) {
+	explicit ExecutorRedoAll(ExecutorStep* following) : ExecutorStep(following) {
 	}
-	const char* name() const {
+	const char* name() const override {
 		return "redo all";
 	}
-	void doStep(Executor& e, RandomSource&) {
+	void doStep(Executor& e, RandomSource&) override {
 		while (e.canRedo()) {
 			e.redo();
 		}
 	}
 };
 
-class ExecutorReplay : public ExecutorStep {
+class ExecutorReplay final : public ExecutorStep {
 	const char* logFName;
 	FILE* fh;
 	enum {
 		lineBufferSize = 1024
 	};
-	char lineBuffer[lineBufferSize];
+	char lineBuffer[lineBufferSize] = {};
 	std::string replayed[2];
 public:
 	ExecutorReplay(ExecutorStep* following, const char* logFileName)
-		: ExecutorStep(following),  logFName(logFileName), fh(0) {
+		: ExecutorStep(following),  logFName(logFileName), fh(nullptr) {
 	}
-	~ExecutorReplay() {
+	~ExecutorReplay() override {
 		cleanup();
 	}
-	const char* name() const {
+	const char* name() const override {
 		return "replay";
 	}
-	void appendCommandLog(std::string& out, int which) {
+	void appendCommandLog(std::string& out, int which) override {
 		out.append(replayed[which]);
 	}
-	void doStep(Executor& e, RandomSource&) {
+	void doStep(Executor& e, RandomSource&) override {
 		cleanup();
 		int whichLog = getCurrentlyActiveLog();
 		replayed[whichLog].clear();
@@ -536,10 +515,10 @@ public:
 			replayed[whichLog].append(lineBuffer);
 		}
 	}
-	void cleanup() {
+	void cleanup() override {
 		if (fh) {
 			fclose(fh);
-			fh = 0;
+			fh = nullptr;
 		}
 	}
 };
@@ -555,12 +534,11 @@ public:
 		: ExecutorStep(following), s1(first), s2(second), nameStr(s1.name()) {
 		nameStr.append(" then ");
 		nameStr.append(s2.name());
-		nameStr.c_str();
 	}
-	const char* name() const {
+	const char* name() const override {
 		return nameStr.c_str();
 	}
-	void doStep(Executor& e, RandomSource& rng) {
+	void doStep(Executor& e, RandomSource& rng) override {
 		s1.doStep(e, rng);
 		s2.doStep(e, rng);
 	}
@@ -669,6 +647,12 @@ void testUndo(Executor& e, ModelTestHelper& helper) {
 
 	QVERIFY2(0 == unlink(tmpFileName.c_str()), "Could not delete test command log file");
 	QVERIFY2(0 == rmdir(tmpDirName), "Could not delete test directory");
+	if (!mallocFailuresWork()) {
+		qWarning("Memory allocation failures cannot be injected, e.g. with "
+				"AddressSanitizer or Valgrind; not checking how often "
+				"commands failed");
+		return;
+	}
 	// The tests that rely on failing commands will pass if the fake malloc
 	// somehow does not cause any command to fail (this will happen, for
 	// example, if no allocations are actually made). If this happens too much

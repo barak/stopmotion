@@ -1,28 +1,14 @@
-/***************************************************************************
- *   Copyright (C) 2005-2014 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2014 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #ifndef QTGUI_H
 #define QTGUI_H
 
 #include "src/domain/undo/undoredoobserver.h"
 
+#include <memory>
 #include <QObject>
 #include <QMainWindow>
 
@@ -69,8 +55,8 @@ public:
 	 * @param stApp the application class for changing translator
 	 * on runtime.
 	 */
-	MainWindowGUI(QApplication *stApp);
-	~MainWindowGUI();
+	explicit MainWindowGUI(QApplication *stApp);
+	~MainWindowGUI() override;
 
 	/**
 	 * Finish constructing the UI. The preferences must be loaded before calling this.
@@ -82,17 +68,17 @@ public:
 	 * clicks inside the main window.
 	 * @param e information about the event.
 	 */
-	void mousePressEvent ( QMouseEvent * e );
+	void mousePressEvent ( QMouseEvent * e ) override;
 
 	/**
 	 * Overloaded event listener which receives information when a keyboard key is
 	 * pressed.
 	 * @param k information about the key event.
 	 */
-	void keyPressEvent( QKeyEvent *k );
+	void keyPressEvent( QKeyEvent *k ) override;
 
-	void updateCanUndo(bool newCanUndo);
-	void updateCanRedo(bool newCanRedo);
+	void updateCanUndo(bool newCanUndo) override;
+	void updateCanRedo(bool newCanRedo) override;
 
 private:
 	QApplication *stApp;
@@ -107,7 +93,7 @@ private:
 	QWidget *gotoMenuWidget;
 	QHBoxLayout *gotoMenuWidgetLayout;
 	QFileSystemWatcher *fileWatcher;
-	EditObserver *editObserver;
+	std::unique_ptr<EditObserver> editObserver;
 
 	//Actions
 	QAction *newAct;
@@ -169,10 +155,10 @@ private:
 
 	/**
 	 * Creates the handlers for handling user requests.
-	 * @param stApp the application class for changing translator
+	 * @param app the application class for changing translator
 	 * on runtime.
 	 */
-	void createHandlers(QApplication *stApp);
+	void createHandlers(QApplication *app);
 
 	/**
 	 * Begins monitoring the workspace directory for interesting changes.
@@ -229,20 +215,20 @@ private:
 	 *Overloaded event listener for when when a drag enters the application.
 	 *@param event information about the dragEnterEvent
 	 */
-	void dragEnterEvent ( QDragEnterEvent * event);
+	void dragEnterEvent ( QDragEnterEvent * event) override;
 
 	/**
 	 *Overloaded event listener for when a drop event occur in the application.
 	 *@param event information about the dropEvent
 	 */
-	void dropEvent(QDropEvent *event);
+	void dropEvent(QDropEvent *event) override;
 
 	/**
 	 * Overloaded event listener which receives information when a keyboard key is
 	 * released
 	 * @param k information about the key event.
 	 */
-	void keyReleaseEvent ( QKeyEvent * k );
+	void keyReleaseEvent ( QKeyEvent * k ) override;
 
 	/**
 	 * Retranslates the tooltip and whatsthis text.
@@ -272,8 +258,13 @@ private:
 	 */
 	SaveDialogResult saveIfNecessary();
 	void doOpenProject(const char* projectFile);
+	/**
+	 * Saves the project, telling the user if that fails.
+	 * @return {@c true} if successful.
+	 */
+	bool doSaveProject(const char* projectFile);
 
-public slots:
+public Q_SLOTS:
 
 	/**
 	 * Opens a saved project.
@@ -281,7 +272,7 @@ public slots:
 	 */
 	void openProject(const char *projectFile);
 
-private slots:
+private Q_SLOTS:
 
 	/**
 	 * Retranslates the strings.
@@ -310,15 +301,15 @@ private slots:
 
 	/**
 	 * Saves the project to the last saved file.
-	 * @return {@c false} if a filename was required but the user cancelled;
-	 * in this case the project was not saved.
+	 * @return {@c false} if a filename was required but the user cancelled,
+	 * or if saving failed; in this case the project was not saved.
 	 */
 	bool saveProject();
 
 	/**
 	 * Saves the project to a given filename from the user.
-	 * @return {@c false} if the user cancelled; in this case the project was
-	 * not saved.
+	 * @return {@c false} if the user cancelled or if saving failed; in this
+	 * case the project was not saved.
 	 */
 	bool saveProjectAs();
 
@@ -362,7 +353,7 @@ private slots:
 	void updatePasteEnabled();
 	void createMostRecentMenu();
 
-public slots:
+public Q_SLOTS:
 	/**
 	 * This slot is notified when the size of the model changes so that menuframe
 	 * menu options can be adjusted (activated/deactivated, etc).

@@ -1,25 +1,11 @@
-/***************************************************************************
- *   Copyright (C) 2005-2014 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2014 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef DOMAINFACADE_H
 #define DOMAINFACADE_H
 
+#include <memory>
 #include <vector>
 
 class Animation;
@@ -41,6 +27,8 @@ struct GrabberDevice;
  */
 class DomainFacade {
 public:
+	DomainFacade(const DomainFacade&) = delete;
+	DomainFacade& operator=(const DomainFacade&) = delete;
 	~DomainFacade();
 
 	/**
@@ -62,7 +50,7 @@ public:
 	 * when something is changed in the model.
 	 * @param o the observer to be detached from the model.
 	 */
-	void detach(Observer *o);
+	void detach(const Observer *o);
 
 	/**
 	 * Registers the GUI frontend which is used to display and update
@@ -263,7 +251,7 @@ public:
 	 * Sets the preferences in the preferences file for current,
 	 * most recent, second most recent and third most recent project filenames.
 	 */
-	void setMostRecentProject();
+	static void setMostRecentProject();
 
 	/**
 	 * Undoes the last undoable operation on the model.
@@ -349,13 +337,21 @@ public:
 	 * Returns available grabber devices.
 	 * @return vector containing available devices.
 	 */
-	const std::vector<GrabberDevice> getGrabberDevices();
+	static const std::vector<GrabberDevice> getGrabberDevices();
 
 	/**
 	 * Sets up the command logger file. If unsuccessful, a message will have
 	 * been displayed to the user.
 	 */
 	void initializeCommandLoggerFile();
+
+	/**
+	 * Locks the workspace in ~/.stopmotion until the program ends, so that
+	 * a second instance cannot use it at the same time.
+	 * @throws UiException failedToGetExclusiveLock if another instance holds
+	 * the lock.
+	 */
+	void lockWorkspace();
 
 protected:
 	/**
@@ -369,7 +365,10 @@ private:
 	static DomainFacade *domainFacade;
 
 	/**The datamodel in the program*/
-	Animation *animationModel;
+	std::unique_ptr<Animation> animationModel;
+
+	/** Descriptor of the locked lock file, or -1 */
+	int lockFd = -1;
 };
 
 #endif

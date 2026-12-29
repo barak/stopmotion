@@ -1,26 +1,11 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "scenethumbview.h"
 
-#include "logger.h"
+#include "stopmotion_debug.h"
 #include "thumbdragger.h"
 #include "filenamesfromurlsiterator.h"
 #include "framebar.h"
@@ -55,7 +40,7 @@ SceneThumbView::SceneThumbView(FrameBar *frameBar, QWidget *parent, int number,
 	int height = getFrameBar()->getFrameHeight();
 	arrowButton->setGeometry( width - width / 4, height / 9, width / 6, width / 6 );
 	arrowButton->show();
-	QObject::connect( arrowButton, SIGNAL(clicked()), this, SLOT(closeScene()) );
+	QObject::connect( arrowButton, &SceneArrowButton::clicked, this, &SceneThumbView::closeScene );
 
 	f.setPointSize(12);
 	centerIcon = QPixmap(clapper);
@@ -66,14 +51,14 @@ SceneThumbView::~SceneThumbView() {
 }
 
 
-void SceneThumbView::setOpened( bool isOpened ) {
-	this->isOpened = isOpened;
-	arrowButton->setOpened(isOpened);
+void SceneThumbView::setOpened( bool opened ) {
+	isOpened = opened;
+	arrowButton->setOpened(opened);
 	DomainFacade* facade = DomainFacade::getFacade();
-	if (!isOpened && (facade->getSceneSize(getNumber()) > 0)) {
+	if (!opened && (facade->getSceneSize(getNumber()) > 0)) {
 		const char *path = facade->getImagePath(getNumber(), 0);
 		if (path) {
-			QImage half = QImage(path).scaled(width() / 2, height() / 2);
+			QImage half = QImage(QString::fromLocal8Bit(path)).scaled(width() / 2, height() / 2);
 			centerIcon = QPixmap::fromImage(half);
 		}
 	} else {
@@ -98,7 +83,7 @@ void SceneThumbView::paintEvent ( QPaintEvent * ) {
 	QPainter paint(this);
 	paint.setPen(Qt::black);
 	paint.setFont(f);
-	paint.drawText( 7, width / 4, QString("%1").arg(getNumber() + 1) );
+	paint.drawText( 7, width / 4, QStringLiteral("%1").arg(getNumber() + 1) );
 
 	if (!isOpened && (DomainFacade::getFacade()->getSceneSize(getNumber()) > 0) ) {
 		paint.drawPixmap(width / 4, width / 3, centerIcon);
@@ -133,7 +118,7 @@ void SceneThumbView::mouseMoveEvent(QMouseEvent * me) {
 
 
 void SceneThumbView::startDrag() {
-	Logger::get().logDebug("Starting drag of the scene");
+	qCDebug(STOPMOTION_LOG, "Starting drag of the scene");
 	getFrameBar()->setMovingScene(getNumber());
 
 	QDrag *drag = new ThumbDragger(this);
@@ -168,8 +153,7 @@ void SceneThumbView::contentsDropped(QDropEvent *event) {
 	DomainFacade* facade = DomainFacade::getFacade();
 	int sceneNumber = getNumber();
 	int movingScene = getFrameBar()->getMovingScene();
-	int activeScene= getFrameBar()->getActiveScene();
-	if (event->source() == 0) {
+	if (event->source() == nullptr) {
 		if ( event->mimeData()->hasUrls() ) {
 			QList<QUrl> urls = event->mimeData()->urls();
 			FileNamesFromUrlsIterator fNames(urls.begin(), urls.end());
@@ -177,6 +161,7 @@ void SceneThumbView::contentsDropped(QDropEvent *event) {
 		}
 	} else if (movingScene == -1) {
 		// moving frames into a scene
+		int activeScene = getFrameBar()->getActiveScene();
 		int selectionFrame = getFrameBar()->getSelectionAnchor();
 		int activeFrame = getFrameBar()->getActiveFrame();
 		int highend = (selectionFrame > activeFrame)?
@@ -194,7 +179,7 @@ void SceneThumbView::contentsDropped(QDropEvent *event) {
 					highend - lowend + 1, sceneDest, sceneSize);
 		}
 	} else if (movingScene != sceneNumber) {
-		Logger::get().logDebug("Moving scene");
+		qCDebug(STOPMOTION_LOG, "Moving scene");
 		int destination = movingScene < sceneNumber?
 				sceneNumber + 1 : sceneNumber;
 		facade->moveScene(movingScene, destination);

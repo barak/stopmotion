@@ -1,32 +1,17 @@
-/***************************************************************************
- *   Copyright (C) 2013-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "workspacefile.h"
 
 #include "src/technical/util.h"
 #include "src/foundation/uiexception.h"
 
-#include <stdio.h>
-#include <stdlib.h>
+#include <cstdio>
+#include <cstdlib>
 #include <unistd.h>
-#include <string.h>
+#include <cstring>
 #include <sstream>
 #include <string>
 
@@ -57,35 +42,26 @@ std::ostream& operator<<(std::ostream& s, WorkspacePathFrames) {
 /**
  * Gets a fresh filename in the workspace that doesn't clash with any other
  * file.
- * @param [out] path Will get a @code{.cpp} new char[] @endcode containing
- * the full path to the new file.
- * @param [out] namePart Will get a pointer into @a path that points to the
- * basename part of the path.
+ * @param [out] path Will get the full path to the new file.
+ * @param [out] nameStart Will get the index of the basename within @a path.
  * @param [in] extension Characters that must come at the end of the filename,
  * for example ".jpg".
  */
-void getFreshFilename(char*& path, const char*& namePart,
+void getFreshFilename(std::string& path, std::string::size_type& nameStart,
 		const char* extension) {
-	std::string pathOut;
 	std::stringstream p;
-	int indexOfName = 0;
-	int size = 0;
 	do {
 		p.str("");
 		p << workspacePathFrames;
-		indexOfName = p.str().length();
+		nameStart = p.str().length();
 		p.fill('0');
 		p.width(8);
 		p << nextFileNumber();
 		if (extension)
 			p << extension;
-		pathOut = p.str();
-		size = pathOut.length() + 1;
+		path = p.str();
 		// keep going until we find a filename that doesn't already exist.
-	} while (0 == access(pathOut.c_str(), F_OK));
-	path = new char[size];
-	strncpy(path, pathOut.c_str(), size);
-	namePart = path + indexOfName;
+	} while (0 == access(path.c_str(), F_OK));
 }
 
 char upper(char c) {
@@ -100,7 +76,7 @@ bool asciiEqualI(const char* a, const char* b) {
 		if (ca != cb)
 			return false;
 	}
-	return true;
+	return *a == *b;
 }
 
 }
@@ -151,36 +127,25 @@ const WorkspaceFileType& WorkspaceFileType::sound() {
 }
 
 /**
- * Sets @c fullPath and namePart.
+ * Sets @c fullPath and @c nameStart.
  * @param basename The name of the file.
  * @param inFrames True for a sound or image file.
  */
-void WorkspaceFile::setFilename(const char* basename, bool inFrames) {
-	namePart = 0;
-	delete[] fullPath;
-	fullPath = 0;
+void WorkspaceFile::setFilename(const char* name, bool inFrames) {
 	std::stringstream p;
-	if (p.fail())
-		throw UiException(UiException::failedToCopyFilesToWorkspace);
 	if (inFrames) {
 		p << workspacePathFrames;
 	} else {
 		p << workspacePath;
 	}
-	int indexOfName = p.tellp();
-	p << basename;
-	int size = p.tellp();
+	nameStart = p.tellp();
+	p << name;
 	if (p.fail())
 		throw UiException(UiException::failedToCopyFilesToWorkspace);
-	fullPath = new char[size + 1];
-	p.read(fullPath, size);
-	if (p.fail())
-		throw UiException(UiException::failedToCopyFilesToWorkspace);
-	fullPath[size] = '\0';
-	namePart = fullPath + indexOfName;
+	fullPath = p.str();
 }
 
-void WorkspaceFile::ensureStopmotionDirectoriesExist(AndClear clear) {
+void WorkspaceFile::ensureStopmotionDirectoriesExist(AndClear clearing) {
 	{
 		std::stringstream pathStr;
 		pathStr << workspacePath;
@@ -192,7 +157,7 @@ void WorkspaceFile::ensureStopmotionDirectoriesExist(AndClear clear) {
 		pathStr << workspacePathFrames;
 		std::string path = pathStr.str();
 		Util::ensurePathExists(path.c_str());
-		if (clear == andClear) {
+		if (clearing == andClear) {
 			Util::removeDirectoryContents(path.c_str());
 		}
 	}
@@ -218,82 +183,55 @@ void WorkspaceFile::nextSoundNumber() {
 	++soundNumber;
 }
 
-WorkspaceFile::WorkspaceFile()
-		: fullPath(0), namePart(0) {
+WorkspaceFile::WorkspaceFile() {
 }
 
-WorkspaceFile& WorkspaceFile::operator=(const WorkspaceFile& other) {
-	if (other.fullPath) {
-		int nameStart = other.namePart - other.fullPath;
-		size_t length = 1 + nameStart + strlen(other.namePart);
-		char* buffer = new char[length];
-		delete[] fullPath;
-		fullPath = buffer;
-		strncpy(fullPath, other.fullPath, length);
-		namePart = fullPath + nameStart;
-	}
-	return *this;
-}
-
-WorkspaceFile::WorkspaceFile(const WorkspaceFile& t)
-		: fullPath(0), namePart(0) {
-	*this = t;
-}
-
-WorkspaceFile::WorkspaceFile(const char* name)
-		: fullPath(0), namePart(0) {
+WorkspaceFile::WorkspaceFile(const char* name) {
 	setFilename(name, true);
 }
 
-WorkspaceFile::WorkspaceFile(NewModelFile)
-		: fullPath(0), namePart(0) {
+WorkspaceFile::WorkspaceFile(NewModelFile) {
 	setFilename("new.dat");
 }
 
-WorkspaceFile::WorkspaceFile(CurrentModelFile)
-		: fullPath(0), namePart(0) {
+WorkspaceFile::WorkspaceFile(CurrentModelFile) {
 	setFilename("current.dat");
 }
 
-WorkspaceFile::WorkspaceFile(CommandLogFile)
-		: fullPath(0), namePart(0) {
+WorkspaceFile::WorkspaceFile(CommandLogFile) {
 	setFilename("command.log");
 }
 
-WorkspaceFile::WorkspaceFile(CapturedImage)
-	: fullPath(0), namePart(0) {
+WorkspaceFile::WorkspaceFile(CapturedImage) {
 	setFilename("capturedfile.jpg");
 }
 
-WorkspaceFile::WorkspaceFile(PreferencesFile)
-	: fullPath(0), namePart(0) {
+WorkspaceFile::WorkspaceFile(PreferencesFile) {
 	setFilename("preferences.xml");
 }
 
-WorkspaceFile::WorkspaceFile(PreferencesFileOld)
-	: fullPath(0), namePart(0) {
+WorkspaceFile::WorkspaceFile(PreferencesFileOld) {
 	setFilename("preferences.xml.OLD");
 }
 
+WorkspaceFile::WorkspaceFile(LockFile) {
+	setFilename("stopmotion.lock");
+}
+
 WorkspaceFile::~WorkspaceFile() {
-	delete[] fullPath;
 }
 
 const char* WorkspaceFile::basename() const {
-	return namePart;
+	return fullPath.empty() ? nullptr : fullPath.c_str() + nameStart;
 }
 
 const char* WorkspaceFile::path() const {
-	return fullPath;
+	return fullPath.empty() ? nullptr : fullPath.c_str();
 }
 
 void WorkspaceFile::swap(WorkspaceFile& w) {
-	char* t = w.fullPath;
-	w.fullPath = fullPath;
-	fullPath = t;
-	const char* t0 = w.namePart;
-	w.namePart = namePart;
-	namePart = t0;
+	fullPath.swap(w.fullPath);
+	std::swap(nameStart, w.nameStart);
 }
 
 void TemporaryWorkspaceFile::copyToWorkspace(const char* filename,
@@ -301,24 +239,23 @@ void TemporaryWorkspaceFile::copyToWorkspace(const char* filename,
 	if (!type.isType(filename)) {
 		throw UiException(UiException::unsupportedImageType);
 	}
-	getFreshFilename(fullPath, namePart, type.preferredExtension(filename));
+	getFreshFilename(fullPath, nameStart, type.preferredExtension(filename));
 	toBeDeleted = false;
-	if (!Util::copyFile(fullPath, filename)) {
-		throw UiException(UiException::failedToCopyFilesToWorkspace);
+	if (!Util::copyFile(fullPath.c_str(), filename)) {
+		fullPath.clear();
+		throw UiException(UiException::failedToCopyFilesToWorkspace, filename);
 	}
 	toBeDeleted = true;
 }
 
 TemporaryWorkspaceFile::TemporaryWorkspaceFile(const char* filename,
 		const WorkspaceFileType& type)
-		: fullPath(0), namePart(0), toBeDeleted(false) {
+		: toBeDeleted(false) {
 	// not a totally foolproof test...
-	if (strstr(filename, "/.stopmotion/frames/") != NULL) {
+	if (strstr(filename, "/.stopmotion/frames/") != nullptr) {
 		// Already a workspace file; no need to copy it again
-		int size = strlen(filename) + 1;
-		fullPath = new char[size];
-		strncpy(fullPath, filename, size);
-		namePart = strrchr(fullPath,'/') + 1;
+		fullPath = filename;
+		nameStart = fullPath.rfind('/') + 1;
 	} else {
 		copyToWorkspace(filename, type);
 	}
@@ -326,31 +263,24 @@ TemporaryWorkspaceFile::TemporaryWorkspaceFile(const char* filename,
 
 TemporaryWorkspaceFile::TemporaryWorkspaceFile(const char* filename,
 		const WorkspaceFileType& type, ForceCopy)
-		: fullPath(0), namePart(0), toBeDeleted(false) {
+		: toBeDeleted(false) {
 	copyToWorkspace(filename, type);
 }
 
 TemporaryWorkspaceFile::~TemporaryWorkspaceFile() {
 	if (toBeDeleted) {
-		unlink(fullPath);
+		unlink(fullPath.c_str());
 	}
-	delete[] fullPath;
-	fullPath = 0;
-	namePart = 0;
 }
 
-ExportDirectory::ExportDirectory() : p(0) {
+ExportDirectory::ExportDirectory() {
 	std::stringstream s;
 	s << getenv("HOME");
 	s << "/.stopmotion/export/";
-	std::string pathOut = s.str();
-	pathOut.c_str();  // force allocation of trailing '\0'
-	p = new char[pathOut.length() + 1];
-	strcpy(p, pathOut.c_str());
+	p = s.str();
 }
 
 ExportDirectory::~ExportDirectory() {
-	delete[] p;
 }
 
 void ExportDirectory::makeEmpty() {

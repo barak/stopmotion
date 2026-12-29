@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef QTFRONTEND_H
 #define QTFRONTEND_H
 
@@ -38,7 +23,7 @@ class UiException;
  *
  * @author Bjoern Erik Nilsen & Fredrik Berg Kjoelstad
 */
-class QtFrontend : public QObject, public Frontend {
+class QtFrontend final : public QObject, public Frontend {
 	Q_OBJECT
 public:
 
@@ -52,7 +37,7 @@ public:
 	/**
 	 * Deallocates allocated memory and sets the pointers to NULL.
 	 */
-	virtual ~QtFrontend();
+	~QtFrontend() override;
 
 	/**
 	 * The run function for starting the application.
@@ -60,18 +45,18 @@ public:
 	 * @param argv the argv arguments from the environment through main.
 	 * @return the return status on exit
 	 */
-	int run(int argc, char **argv);
+	int run(int argc, char **argv) override;
 
-	void showProgress(ProgressMessage message, int numOperations);
-	void hideProgress();
-	void updateProgress(int numOperationsDone);
-	void setProgressInfo(const char *infoText);
-	bool isOperationAborted();
-	void processEvents();
-	bool askQuestion(Question question);
-	int runExternalCommand(const char *command);
-	void handleException(UiException&);
-	void reportWarning(const char *message);
+	void showProgress(ProgressMessage message, int numOperations) override;
+	void hideProgress() override;
+	void updateProgress(int numOperationsDone) override;
+	void setProgressInfo(const char *text);
+	bool isOperationAborted() override;
+	void processEvents() override;
+	bool askQuestion(Question question) override;
+	int runExternalCommand(const char *command) override;
+	void handleException(UiException&) override;
+	void reportWarning(const char *message) override;
 
 	/**
 	 * Set the Undo and Redo actions to be enabled or disabled according to the
@@ -80,7 +65,7 @@ public:
 	void setUndoRedoEnabled();
 
 	void openProject(const char* file);
-protected slots:
+protected Q_SLOTS:
 	void updateProgressBar();
 
 private:

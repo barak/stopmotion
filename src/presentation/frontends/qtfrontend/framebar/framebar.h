@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2013 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef FRAMEBAR_H
 #define FRAMEBAR_H
 
@@ -50,49 +35,49 @@ public:
 	 * Creates and sets up the framebar.
 	 * @param parent the parent widget
 	 */
-	FrameBar(QWidget *parent = 0);
+	explicit FrameBar(QWidget *parent = nullptr);
 
 	/**
 	 * Cleans up after the framebar.
 	 */
-	~FrameBar();
+	~FrameBar() override;
 
 	/**
 	 * Receives notification when a frame is added.
 	 */
-	void updateAdd(int scene, int index, int numFrames);
+	void updateAdd(int scene, int index, int numFrames) override;
 
 	/**
 	 * Function to receive notification when one or more frames are deleted.
 	 * @param fromFrame the first frame in the selection
 	 * @param toFrame the last frame in the selection
 	 */
-	void updateRemove(int scene, int fromFrame, int toFrame);
+	void updateRemove(int scene, int fromFrame, int toFrame) override;
 
 	/**
 	 *Function to receive notification when one or more frames are moved.
 	 */
 	void updateMove(int fromScene, int fromFrame, int count,
-			int toScene, int toFrame);
+			int toScene, int toFrame) override;
 
 	/**
 	 * Function to receive notification when the model is erased.
 	 */
-	void updateClear();
+	void updateClear() override;
 
 	/**
 	 * Function to receive notification when a new scene is added to the
 	 * model.
 	 * @param index the index of the new scene.
 	 */
-	void updateNewScene(int index);
+	void updateNewScene(int index) override;
 
 	/**
 	 * Function to receive notification when a scene is removed from
 	 * the model.
 	 * @param sceneNumber the scene which has been removed from the model.
 	 */
-	void updateRemoveScene(int sceneNumber);
+	void updateRemoveScene(int sceneNumber) override;
 
 	/**
 	 * Function which receives notification when a scene in the animation
@@ -100,7 +85,7 @@ public:
 	 * @param sceneNumber the scene which have been moved.
 	 * @param movePosition the position the scene has been moved to.
 	 */
-	void updateMoveScene(int sceneNumber, int movePosition);
+	void updateMoveScene(int sceneNumber, int movePosition) override;
 
 	/**
 	 * Function which receives notification when a scene is selected as the
@@ -118,7 +103,7 @@ public:
 	 * @param sceneNumber The scene containing the changed frame.
 	 * @param frameNumber the frame whose disk representation has been changed.
 	 */
-	void updateAnimationChanged(int sceneNumber, int frameNumber);
+	void updateAnimationChanged(int sceneNumber, int frameNumber) override;
 
 	/**
 	 * Updates the framebar when the sounds attached to the specified frame
@@ -126,20 +111,20 @@ public:
 	 * @param sceneNumber The scene to which the changed frame belongs.
 	 * @param frameNumber The frame number within the scene
 	 */
-	void updateSoundChanged(int sceneNumber, int frameNumber);
+	void updateSoundChanged(int sceneNumber, int frameNumber) override;
 
 	/**
 	 * Set whether the user is engaged selecting several frames or not (pressing
 	 * shift).
-	 * @param selecting true if the user is currently selecting multiple pictures
+	 * @param on true if the user is currently selecting multiple pictures
 	 */
-	void setSelecting(bool selecting);
+	void setSelecting(bool on);
 
 	/**
 	 * Returns true if the user is currently selecting several thumbviews.
 	 * @return true if the user is currently selecting several thumbviews.
 	 */
-	bool isSelecting() const;
+	bool isSelecting() const override;
 
 	/**
 	 * Sets a selection of frames between (including) this frame and the activeFrame.
@@ -153,23 +138,23 @@ public:
 	 * @return The anchor of the current selection, or returns the same value
 	 * as {@ref getActiveFrame} if there is no selection.
 	 */
-	int getSelectionAnchor() const;
+	int getSelectionAnchor() const override;
 
 	/**
 	 * Returns the current active frame.
 	 */
-	int getActiveFrame() const;
+	int getActiveFrame() const override;
 
 	/**
 	 * Returns the current active scene.
 	 */
-	int getActiveScene() const;
+	int getActiveScene() const override;
 
 	/**
 	 * Registers the frame preferences menu in the framebar.
-	 * @param preferencesMenu the frame preferences menu.
+	 * @param menu the frame preferences menu.
 	 */
-	void setPreferencesMenu(FramePreferencesMenu *preferencesMenu);
+	void setPreferencesMenu(FramePreferencesMenu *menu);
 
 	/**
 	 * Displays the frame preferences for the active frame.
@@ -186,32 +171,34 @@ public:
 	/**
 	 * Sets the value of the movingScene property specifying which scene
 	 * is currently being moved in the framebar.
-	 * @param movingScene the new value of the movingScene property.
+	 * @param scene the new value of the movingScene property.
 	 */
-	void setMovingScene(int movingScene);
+	void setMovingScene(int scene);
 
-	int getFrameWidth() const;
-	int getFrameHeight() const;
-	int getSpace() const;
+	static int getFrameWidth();
+	static int getFrameHeight();
 
 protected:
 	/**
 	 * Overloaded event function for when a drag enter occurs in the framebar
 	 * @param event information about the dragEnterEvent
 	 */
-	void dragEnterEvent(QDragEnterEvent *event);
+	void dragEnterEvent(QDragEnterEvent *event) override;
 
 	/**
 	 * Overloaded event function for when a drop event occurs in the framebar.
 	 * @param event information about the dropEvent
 	 */
-	void dropEvent(QDropEvent *event);
+	void dropEvent(QDropEvent *event) override;
 
-	void dragMoveEvent(QDragMoveEvent *event);
+	void dragMoveEvent(QDragMoveEvent *event) override;
 
-	void resizeEvent(QResizeEvent *event);
+	void resizeEvent(QResizeEvent *event) override;
 
-public slots:
+public:
+	void setThumbImage(ThumbView* thumb, const char* imagePath);
+
+public Q_SLOTS:
 	void updateNewActiveFrame(int scene, int frame);
 	/**
 	 * Move the active frame and selection to the selection before the current
@@ -228,19 +215,19 @@ public slots:
 	void selectPreviousScene();
 	void selectNextScene();
 	void fileChanged(const QString &path);
-	void setThumbImage(ThumbView* thumb, const char* imagePath);
-	void setSelection(int scene, int selectionFrame, int activeFrame);
+	void setSelection(int scene, int selection, int active);
 
-signals:
+Q_SIGNALS:
 	//The signals in the framebar is used for signaling small widget,
 	//who are deemed to insignificant to be observers, of changes in
 	//the framebar/model. A bit hacky and should be in it's own widget.
-	void newActiveFrame( const QString & );
+	/** The text for the status bar, like "Frame number: 3" */
+	void newActiveFrameText(const QString& text);
 	void newActiveFrame(int scene, int frame);
 	void modelSizeChanged( int modelSize );
 	void newMaximumValue(int value);
 
-private slots:
+private Q_SLOTS:
 	void scroll();
 
 private:
@@ -384,7 +371,7 @@ private:
 	 * Resynchronizes the thumbnails with the domain facade, and puts the
 	 * active frame, active scene and selection frame within bounds.
 	 */
-	void resync();
+	void resync() override;
 	/**
 	 * Deletes the specified frames from the active scene.
 	 */

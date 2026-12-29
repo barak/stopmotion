@@ -1,28 +1,13 @@
-/***************************************************************************
- *   Copyright (C) 2013 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "random.h"
 
-#include <stdlib.h>
-#include <string.h>
-#include <assert.h>
+#include <cstdlib>
+#include <cstring>
+#include <cassert>
 
 namespace {
 const char alphanumericCharacters[] =
@@ -34,16 +19,16 @@ class RandomImpl {
 	~RandomImpl() {
 		if (nextChunk)
 			nextChunk->delRef();
-		nextChunk = 0;
+		nextChunk = nullptr;
 	}
-	RandomImpl() : refCount(1), nextIndex(0), nextChunk(0) {
+	RandomImpl() : refCount(1), nextIndex(0), nextChunk(nullptr) {
 	}
-	RandomImpl(const RandomImpl&); // unimplemented
-	RandomImpl& operator=(const RandomImpl&); // unimplemented
+	RandomImpl(const RandomImpl&) = delete;
+	RandomImpl& operator=(const RandomImpl&) = delete;
 	enum {
 		chunkSize = 10
 	};
-	int chunk[chunkSize];
+	int chunk[chunkSize] = {};
 	int refCount;
 	int nextIndex;
 	RandomImpl* nextChunk;
@@ -116,7 +101,7 @@ int32_t RandomSource::getUniform(int32_t max) {
 int32_t RandomSource::getLogInt(int32_t p) {
 	assert(0 < p && p < 100);
 	int32_t r = 0;
-	while (getUniform(0,99) < r) {
+	while (getUniform(0,99) < p) {
 		++r;
 	}
 	return r;

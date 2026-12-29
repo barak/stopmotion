@@ -1,34 +1,25 @@
-/***************************************************************************
- *   Copyright (C) 2017 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "fakefiles.h"
 
-#include <string.h>
+#include <cstring>
 
 #include "src/test/oomtestutil.h"
 
 struct OggVorbis_File;
 
-RealOggEmptyJpg::RealOggEmptyJpg() : delegate(0),
-		fakeJpg(reinterpret_cast<FILE*>(1)),
-		fakePng(reinterpret_cast<FILE*>(2)),
+namespace {
+// only their addresses are used, as fake file handles
+char fakeJpgHandle;
+char fakePngHandle;
+}
+
+RealOggEmptyJpg::RealOggEmptyJpg() : delegate(nullptr),
+		fakeJpg(reinterpret_cast<FILE*>(&fakeJpgHandle)),
+		fakePng(reinterpret_cast<FILE*>(&fakePngHandle)),
 		fakeReads(0) {
 }
 
@@ -66,7 +57,7 @@ FILE* RealOggEmptyJpg::fopen(const char* filename, const char* mode) {
 		fakeReads = 0;
 		return fakePng;
 	} else if (isSound(filename)) {
-		if (strstr(mode, "w") == 0)
+		if (strstr(mode, "w") == nullptr)
 			return delegate->fopen("resources/click.test-sound", mode);
 		return fakePng;
 	}
@@ -129,22 +120,6 @@ int RealOggEmptyJpg::unlink(const char *name) {
 	// really delete any files in /tmp
 	if (0 == strncmp(name, tmpPrefix, sizeof(tmpPrefix) - 1))
 		delegate->unlink(name);
-	return 0;
-}
-
-int RealOggEmptyJpg::ov_test(FILE *, OggVorbis_File *, const char *, long) {
-	return 0;
-}
-
-int RealOggEmptyJpg::ov_clear(OggVorbis_File *) {
-	return 0;
-}
-
-int RealOggEmptyJpg::ov_open(FILE *,OggVorbis_File *,const char *, long) {
-	return 0;
-}
-
-long RealOggEmptyJpg::ov_read(OggVorbis_File *,char *,int, int, int, int, int *) {
 	return 0;
 }
 

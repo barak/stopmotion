@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "src/application/runanimationhandler.h"
 
 #include <algorithm>
@@ -33,30 +18,30 @@
 RunAnimationHandler::RunAnimationHandler(QObject *parent, QStatusBar *sb,
 		Selection *sel, const char *name )
 		: QObject(parent), statusBar(sb), selection(sel),
-		  playButton(0), removeFramesButton(0), loopButton(0),
-		  pauseButton(0), timer(0), sceneNr(0), frameNr(0),
+		  playButton(nullptr), removeFramesButton(nullptr), loopButton(nullptr),
+		  pauseButton(nullptr), timer(nullptr), sceneNr(0), frameNr(0),
 		  fps(0), isLooping(false),
 		  startFrame(-1), endFrame(0) {
 	fps = PreferencesTool::get()->getPreference("fps", 10);
 	timer = new QTimer(this);
-	QObject::connect( timer, SIGNAL(timeout()), this, SLOT(playNextFrame()) );
+	QObject::connect( timer, &QTimer::timeout, this, &RunAnimationHandler::playNextFrame );
 	setObjectName(name);
 }
 
 
-void RunAnimationHandler::setPlayButton( QPushButton * playButton ) {
-	this->playButton = playButton;
+void RunAnimationHandler::setPlayButton( QPushButton * button ) {
+	playButton = button;
 }
 
 
 void RunAnimationHandler::setRemoveFramesButton(
-		QPushButton * removeFramesButton) {
-	this->removeFramesButton = removeFramesButton;
+		QPushButton * button) {
+	removeFramesButton = button;
 }
 
 
-void RunAnimationHandler::setLoopButton(QPushButton * loopButton) {
-	this->loopButton = loopButton;
+void RunAnimationHandler::setLoopButton(QPushButton * button) {
+	loopButton = button;
 }
 
 
@@ -77,14 +62,15 @@ void RunAnimationHandler::resumeAnimation() {
 		if (sceneSize < endFrame)
 			endFrame = sceneSize;
 		if (endFrame <= startFrame) {
-			startFrame = endFrame;
+			// nothing left to play, for example after removing frames
 			stopAnimation();
+			return;
 		}
 		if (endFrame <= frameNr)
 			frameNr = startFrame;
 		f->initAudioDevice();
-		QObject::disconnect( playButton, SIGNAL(clicked()), this, SLOT(runAnimation()) );
-		QObject::connect( playButton, SIGNAL(clicked()), this, SLOT(pauseAnimation()) );
+		QObject::disconnect( playButton, &QAbstractButton::clicked, this, &RunAnimationHandler::runAnimation );
+		QObject::connect( playButton, &QAbstractButton::clicked, this, &RunAnimationHandler::pauseAnimation );
 
 		//playButton->setToggleButton(true);
 		playButton->setChecked(true);
@@ -100,8 +86,9 @@ void RunAnimationHandler::runAnimation() {
 	sceneNr = 0;
 	startFrame = 0;
 	endFrame = 0;
-	int activeFrame = selection->getActiveFrame();
+	int activeFrame = 0;
 	if (selection) {
+		activeFrame = selection->getActiveFrame();
 		sceneNr = selection->getActiveScene();
 		startFrame = activeFrame;
 		int sel = selection->getSelectionAnchor();
@@ -125,8 +112,8 @@ void RunAnimationHandler::runAnimation() {
 
 void RunAnimationHandler::stopAnimation() {
 	if ( timer->isActive() ) {
- 		QObject::disconnect( playButton, SIGNAL(clicked()), this, SLOT(pauseAnimation()) );
- 		QObject::connect(playButton, SIGNAL(clicked()), this, SLOT(runAnimation()));
+		QObject::disconnect( playButton, &QAbstractButton::clicked, this, &RunAnimationHandler::pauseAnimation );
+		QObject::connect(playButton, &QAbstractButton::clicked, this, &RunAnimationHandler::runAnimation);
 
 		if ( playButton->isChecked() ) {
 			playButton->toggle();
@@ -141,26 +128,27 @@ void RunAnimationHandler::stopAnimation() {
 		statusBar->clearMessage();
 		timer->stop();
 		if (startFrame < endFrame)
-			emit stopped(sceneNr, startFrame, endFrame - 1);
-		startFrame = -1;
+			Q_EMIT stopped(sceneNr, startFrame, endFrame - 1);
 	}
+	// also forget a paused animation
+	startFrame = -1;
 }
 
 
-void RunAnimationHandler::setPauseButton(QPushButton * pauseButton) {
-	this->pauseButton = pauseButton;
+void RunAnimationHandler::setPauseButton(QPushButton * button) {
+	pauseButton = button;
 }
 
 
 void RunAnimationHandler::pauseAnimation() {
 	if ( timer->isActive() ) {
-		QObject::disconnect( playButton, SIGNAL(clicked()), this, SLOT(pauseAnimation()) );
-		QObject::connect(playButton, SIGNAL(clicked()), this, SLOT(runAnimation()));
+		QObject::disconnect( playButton, &QAbstractButton::clicked, this, &RunAnimationHandler::pauseAnimation );
+		QObject::connect(playButton, &QAbstractButton::clicked, this, &RunAnimationHandler::runAnimation);
 
 		playButton->setChecked(false);
 		removeFramesButton->setEnabled(true);
 
-		emit paused();
+		Q_EMIT paused();
 		DomainFacade *f = DomainFacade::getFacade();
 		f->shutdownAudioDevice();
 
@@ -171,13 +159,13 @@ void RunAnimationHandler::pauseAnimation() {
 }
 
 
-void RunAnimationHandler::setSpeed(int fps) {
-	this->fps = fps;
+void RunAnimationHandler::setSpeed(int newFps) {
+	fps = newFps;
 	if ( timer->isActive() ) {
 		timer->setInterval(1000/this->fps);
 	}
 	PreferencesTool* preferences = PreferencesTool::get();
-	preferences->setPreference("fps", fps);
+	preferences->setPreference("fps", newFps);
 	try {
 		preferences->flush();
 	} catch (UiException& ex) {
@@ -192,9 +180,9 @@ void RunAnimationHandler::toggleLooping() {
 
 
 void RunAnimationHandler::playNextFrame() {
-	DomainFacade *facade = DomainFacade::getFacade();
+	const DomainFacade *facade = DomainFacade::getFacade();
 	if (sceneNr >= 0) {
-		emit playFrame(sceneNr, frameNr);
+		Q_EMIT playFrame(sceneNr, frameNr);
 		facade->playSounds(sceneNr, frameNr);
 		++frameNr;
 		int sceneSize = facade->getSceneSize(sceneNr);

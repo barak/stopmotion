@@ -1,25 +1,11 @@
-/***************************************************************************
- *   Copyright (C) 2005-2016 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2016 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #ifndef FRAMEVIEW_H
 #define FRAMEVIEW_H
 
+#include <memory>
 #include <QObject>
 #include <QTimer>
 #include <QWidget>
@@ -32,6 +18,8 @@ class QResizeEvent;
 class QPaintEvent;
 class QPixmap;
 class ImageGrabber;
+class QImage;
+class CameraGrabber;
 class DomainFacade;
 
 /**
@@ -53,26 +41,26 @@ public:
 	* @param playbackSpeed which speed the playback has to be played in if
 	* the playback mode is chosen
 	*/
-	FrameView(QWidget *parent=0, const char *name=0, int playbackSpeed = 10);
+	explicit FrameView(QWidget *parent=nullptr, const char *name=nullptr, int playbackSpeed = 10);
 
 	/**
 	* Cleans up after the frameview.
 	*/
-	~FrameView();
+	~FrameView() override;
 
 	void initCompleted();
 
 	/**
 	 * Sets the viewing mode/type of effect used when displaying the video.
-	 * @param mode the type of effect to be showed on the video. The modes are:\n
+	 * @param newMode the type of effect to be showed on the video. The modes are:\n
 	 *             0: Image mixing/onion skinning\n
 	 *             1: Image differentiating\n
 	 *             2: Playback\n
 	 * @return true if the mode was successfully changed
 	 */
-	bool setViewMode(ImageMode mode);
+	bool setViewMode(ImageMode newMode);
 
-	void setMixCount(int mixCount);
+	void setMixCount(int count);
 
 	/**
 	 * Returns the view mode.
@@ -82,9 +70,9 @@ public:
 
 	/**
 	 * Sets the speed for the playback.
-	 * @param playbackSpeed the speed to be set.
+	 * @param speed the speed to be set.
 	 */
-	void setPlaybackSpeed(int playbackSpeed);
+	void setPlaybackSpeed(int speed);
 
 	/**
 	 * Gets the speed for playback.
@@ -92,10 +80,20 @@ public:
 	 */
 	int getPlaybackSpeed() const;
 
-signals:
-	void cameraReady();
+	/**
+	 * Makes sure the captured image file holds the current camera image.
+	 * @return false if the camera has not delivered an image yet.
+	 */
+	bool storeCameraImage();
 
-public slots:
+Q_SIGNALS:
+	void cameraReady();
+	/**
+	 * The camera stopped working; it should be turned off.
+	 */
+	void cameraFailed();
+
+public Q_SLOTS:
 	/**
 	 * Turns on the webcamera/video import mode.
 	 */
@@ -138,10 +136,13 @@ public slots:
 	void workspaceCleared();
 
 protected:
-	void resizeEvent(QResizeEvent *);
-	void paintEvent(QPaintEvent *);
+	void resizeEvent(QResizeEvent *) override;
+	void paintEvent(QPaintEvent *) override;
 
 private:
+	bool startCamera(int backend);
+	void showCameraImage(const QImage& image);
+	void reportCameraFailure(const QString& detail);
 	static const int alphaLut[5];
 
 	QPixmap cameraOutput;
@@ -150,7 +151,8 @@ private:
 	QTimer grabTimer;
 	QTimer playbackTimer;
 	ImageGrabThread *grabThread;
-	ImageGrabber *grabber;
+	std::unique_ptr<ImageGrabber> grabber;
+	std::unique_ptr<CameraGrabber> camera;
 	WorkspaceFile capturedFile;
 
 	/** The facade cached away in this class for efficiency reasons */

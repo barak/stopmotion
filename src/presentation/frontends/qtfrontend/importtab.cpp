@@ -1,30 +1,17 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "importtab.h"
 
 #include "flexiblelineedit.h"
 #include "preferencestool.h"
 #include "graphics/icons/close.xpm"
+#include "src/technical/grabber/cameragrabber.h"
 
 #include <algorithm>
 #include <memory>
+#include <QSignalBlocker>
 #include <QLayout>
 #include <QLabel>
 #include <QGridLayout>
@@ -34,20 +21,20 @@ class QResizeEvent;
 
 ImportTab::ImportTab( QWidget *parent ) : QWidget(parent)
 {
-	deviceSelectionTable = 0;
-	addButton            = 0;
-	removeButton         = 0;
-	changeButton         = 0;
-	closeChangeBoxButton = 0;
-	prePollEdit          = 0;
-	startDaemonEdit      = 0;
-	stopDaemonEdit       = 0;
-	grabberPreferences   = 0;
-	prePollLabel         = 0;
-	startDaemonLabel     = 0;
-	stopDaemonLabel      = 0;
-	checkTableItem       = 0;
-	informationText      = 0;
+	deviceSelectionTable = nullptr;
+	addButton            = nullptr;
+	removeButton         = nullptr;
+	changeButton         = nullptr;
+	closeChangeBoxButton = nullptr;
+	prePollEdit          = nullptr;
+	startDaemonEdit      = nullptr;
+	stopDaemonEdit       = nullptr;
+	grabberPreferences   = nullptr;
+	prePollLabel         = nullptr;
+	startDaemonLabel     = nullptr;
+	stopDaemonLabel      = nullptr;
+	checkTableItem       = nullptr;
+	informationText      = nullptr;
 
 	makeGUI();
 }
@@ -60,12 +47,22 @@ void ImportTab::makeGUI()
 	informationText = new QTextEdit;
 	informationText->setReadOnly(true);
 	informationText->setHtml(
-		"<p>" + tr("Below you can set which program/process Stopmotion should use "
-		"for grabbing images from the selected device.") + "</p><p>" +
+		QStringLiteral("<p>") + tr("Qt Multimedia shows the device selected under Video Device "
+		"directly. Alternatively, Stopmotion can grab images with an external program.")
+		+ QStringLiteral("</p><p>") +
+		tr("Below you can set which program/process Stopmotion should use "
+		"for grabbing images from the selected device.") + QStringLiteral("</p><p>") +
 		tr("You should always use <b>$VIDEODEVICE</b> and <b>$IMAGEFILE</b> to represent "
-		"the video device and the image file, respectively.") + "</p>");
+		"the video device and the image file, respectively.") + QStringLiteral("</p>"));
 	informationText->setMinimumWidth(440);
 	informationText->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+
+	backendLabel = new QLabel;
+	backendCombo = new QComboBox;
+	backendLabel->setBuddy(backendCombo);
+	setBackendTexts();
+	connect(backendCombo, &QComboBox::currentIndexChanged,
+			this, &ImportTab::backendChanged);
 
 	QStringList lst;
 	lst << tr("Name") << tr("Description");
@@ -79,20 +76,20 @@ void ImportTab::makeGUI()
 	deviceSelectionTable->setHorizontalHeaderLabels(lst);
 	deviceSelectionTable->verticalHeader()->setVisible(false);
 
-	connect(deviceSelectionTable, SIGNAL(cellClicked(int, int)),
-			this, SLOT(activeCellChanged(int, int)));
-	connect(deviceSelectionTable, SIGNAL(cellChanged(int, int)),
-			this, SLOT(contentsChanged(int, int)));
+	connect(deviceSelectionTable, &QTableWidget::currentCellChanged,
+			this, &ImportTab::activeCellChanged);
+	connect(deviceSelectionTable, &QTableWidget::cellChanged,
+			this, &ImportTab::contentsChanged);
 
 	addButton = new QPushButton(tr("&Add"));
 	addButton->setFocusPolicy( Qt::NoFocus );
-	QObject::connect(addButton, SIGNAL(clicked()), this, SLOT(addImportProgram()));
+	QObject::connect(addButton, &QAbstractButton::clicked, this, &ImportTab::addImportProgram);
 
 	removeButton = new QPushButton(tr("&Remove"));
-	QObject::connect( removeButton, SIGNAL(clicked()), this, SLOT(removeImportProgram()));
+	QObject::connect( removeButton, &QAbstractButton::clicked, this, &ImportTab::removeImportProgram);
 
 	changeButton = new QPushButton(tr("&Edit"));
-	QObject::connect( changeButton, SIGNAL(clicked()), this, SLOT(changeSettings()));
+	QObject::connect( changeButton, &QAbstractButton::clicked, this, &ImportTab::changeSettings);
 
 	grabberPreferences = new QGroupBox;
 	grabberPreferences->setTitle(tr("Import device settings"));
@@ -102,31 +99,35 @@ void ImportTab::makeGUI()
 	closeChangeBoxButton->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
 	closeChangeBoxButton->setIcon(QPixmap(closeicon));
 	closeChangeBoxButton->setFlat(true);
-	QObject::connect( closeChangeBoxButton, SIGNAL(clicked()),this, SLOT(closeChangeBox()));
+	QObject::connect( closeChangeBoxButton, &QAbstractButton::clicked,this, &ImportTab::closeChangeBox);
 
 	prePollLabel = new QLabel( tr("Pre-poll command") );
 	prePollEdit = new FlexibleLineEdit;
 	prePollLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 	prePollEdit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-	QObject::connect( prePollEdit, SIGNAL(textChanged(const QString &)),
-			this, SLOT(updatePrePollString(const QString &)));
+	QObject::connect( prePollEdit, &QLineEdit::textChanged,
+			this, &ImportTab::updatePrePollString);
 
 	startDaemonLabel = new QLabel( tr("Start daemon") );
 	startDaemonEdit = new FlexibleLineEdit;
 	startDaemonLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 	startDaemonEdit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-	QObject::connect( startDaemonEdit, SIGNAL(textChanged(const QString &)),
-			this, SLOT(updateStartDaemonString(const QString &)));
+	QObject::connect( startDaemonEdit, &QLineEdit::textChanged,
+			this, &ImportTab::updateStartDaemonString);
 
 	stopDaemonLabel = new QLabel( tr("Stop daemon") );
 	stopDaemonEdit = new FlexibleLineEdit;
 	stopDaemonLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 	stopDaemonEdit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-	QObject::connect( stopDaemonEdit, SIGNAL(textChanged(const QString &)),
-			this, SLOT(updatestopDaemonString(const QString &)) );
+	QObject::connect( stopDaemonEdit, &QLineEdit::textChanged,
+			this, &ImportTab::updatestopDaemonString );
 
 	QVBoxLayout *mainLayout = new QVBoxLayout;
 	mainLayout->addWidget(informationText);
+	QHBoxLayout *backendLayout = new QHBoxLayout;
+	backendLayout->addWidget(backendLabel);
+	backendLayout->addWidget(backendCombo, 1);
+	mainLayout->addLayout(backendLayout);
 	QVBoxLayout *buttonLayout = new QVBoxLayout;
 	buttonLayout->setContentsMargins(0, 0, 0, 0);
 	buttonLayout->setSpacing(2);
@@ -161,40 +162,71 @@ void ImportTab::initializeImportValues()
 	int numImports = pref->getPreference("numberofimports", 0);
 	deviceSelectionTable->setRowCount(numImports);
 	for (int i = 0; i < numImports; ++i) {
-		Preference name(QString("importname%1").arg(i).toLatin1().constData(), "");
-		deviceSelectionTable->setItem( i, 0, new QTableWidgetItem(name.get()) );
-		Preference desc(QString("importdescription%1").arg(i).toLatin1().constData(), "");
-		deviceSelectionTable->setItem( i, 1, new QTableWidgetItem(desc.get()) );
+		Preference name(QStringLiteral("importname%1").arg(i).toUtf8().constData(), "");
+		deviceSelectionTable->setItem( i, 0, new QTableWidgetItem(QString::fromUtf8(name.get())) );
+		Preference desc(QStringLiteral("importdescription%1").arg(i).toUtf8().constData(), "");
+		deviceSelectionTable->setItem( i, 1, new QTableWidgetItem(QString::fromUtf8(desc.get())) );
 
-		Preference prepoll(QString("importprepoll%1").arg(i).toLatin1().constData(), "");
-		prePollStrings.push_back(QString(prepoll.get()));
+		Preference prepoll(QStringLiteral("importprepoll%1").arg(i).toUtf8().constData(), "");
+		prePollStrings.push_back(QString::fromUtf8(prepoll.get()));
 
-		Preference start(QString("importstartdaemon%1").arg(i).toLatin1().constData(), "");
-		startDaemonStrings.push_back(QString(start.get()));
+		Preference start(QStringLiteral("importstartdaemon%1").arg(i).toUtf8().constData(), "");
+		startDaemonStrings.push_back(QString::fromUtf8(start.get()));
 
-		Preference stop(QString("importstopdaemon%1").arg(i).toLatin1().constData(), "");
-		stopDaemonStrings.push_back(QString(stop.get()));
+		Preference stop(QStringLiteral("importstopdaemon%1").arg(i).toUtf8().constData(), "");
+		stopDaemonStrings.push_back(QString::fromUtf8(stop.get()));
 	}
 
 	int activeCommand = pref->getPreference("activedevice", -1);
 	if (activeCommand > -1) {
 		deviceSelectionTable->setCurrentCell(activeCommand, 0);
 	}
+	const int index = backendCombo->findData(
+			pref->getPreference("grabberbackend", qtMultimediaBackend));
+	backendCombo->setCurrentIndex(std::max(index, 0));
+	backendChanged(backendCombo->currentIndex());
+}
+
+
+void ImportTab::backendChanged(int index) {
+	// the programs are only used by their own backend
+	const bool programs = backendCombo->itemData(index).toInt() == commandLineBackend;
+	deviceSelectionTable->setEnabled(programs);
+	addButton->setEnabled(programs);
+	removeButton->setEnabled(programs);
+	changeButton->setEnabled(programs);
+	if (!programs)
+		closeChangeBox();
+}
+
+
+void ImportTab::setBackendTexts() {
+	backendLabel->setText(tr("&Camera access:"));
+	const QSignalBlocker blocker(backendCombo);
+	const QVariant backend = backendCombo->currentData();
+	backendCombo->clear();
+	backendCombo->addItem(tr("Qt Multimedia"), qtMultimediaBackend);
+#ifdef HAVE_GPHOTO2
+	backendCombo->addItem(tr("gPhoto2 (DSLRs and system cameras)"), gphoto2Backend);
+#endif
+	backendCombo->addItem(tr("External programs"), commandLineBackend);
+	backendCombo->setCurrentIndex(std::max(backendCombo->findData(backend), 0));
 }
 
 
 void ImportTab::apply() {
 	PreferencesTool *prefs = PreferencesTool::get();
+	prefs->setPreference("grabberbackend", backendCombo->currentData().toInt());
 
 	// Remove old preferences
 	int numImports = prefs->getPreference("numberofimports", -1);
  	if (numImports > 0) {
 		for (int i = 0; i < numImports; ++i) {
-			prefs->removePreference(QString("importname%1").arg(i).toLatin1().constData());
-			prefs->removePreference(QString("importdescription%1").arg(i).toLatin1().constData());
-			prefs->removePreference(QString("importprepoll%1").arg(i).toLatin1().constData());
-			prefs->removePreference(QString("importstartdaemon%1").arg(i).toLatin1().constData());
-			prefs->removePreference(QString("importstopdaemon%1").arg(i).toLatin1().constData());
+			prefs->removePreference(QStringLiteral("importname%1").arg(i).toUtf8().constData());
+			prefs->removePreference(QStringLiteral("importdescription%1").arg(i).toUtf8().constData());
+			prefs->removePreference(QStringLiteral("importprepoll%1").arg(i).toUtf8().constData());
+			prefs->removePreference(QStringLiteral("importstartdaemon%1").arg(i).toUtf8().constData());
+			prefs->removePreference(QStringLiteral("importstopdaemon%1").arg(i).toUtf8().constData());
 		}
 	}
 
@@ -203,16 +235,16 @@ void ImportTab::apply() {
 		prefs->setPreference("numberofimports", numImports);
 		prefs->setPreference("activedevice", deviceSelectionTable->currentRow());
 		for (int i = 0; i < numImports; ++i) {
-			prefs->setPreference(QString("importname%1").arg(i).toLatin1().constData(),
-					deviceSelectionTable->item(i, 0)->text().toLatin1().constData());
-			prefs->setPreference(QString("importdescription%1").arg(i).toLatin1().constData(),
-					deviceSelectionTable->item(i, 1)->text().toLatin1().constData());
-			prefs->setPreference(QString("importprepoll%1").arg(i).toLatin1().constData(),
-					prePollStrings[i].toLatin1().constData());
-			prefs->setPreference(QString("importstartdaemon%1").arg(i).toLatin1().constData(),
-					startDaemonStrings[i].toLatin1().constData());
-			prefs->setPreference(QString("importstopdaemon%1").arg(i).toLatin1().constData(),
-					stopDaemonStrings[i].toLatin1().constData());
+			prefs->setPreference(QStringLiteral("importname%1").arg(i).toUtf8().constData(),
+					deviceSelectionTable->item(i, 0)->text().toUtf8().constData());
+			prefs->setPreference(QStringLiteral("importdescription%1").arg(i).toUtf8().constData(),
+					deviceSelectionTable->item(i, 1)->text().toUtf8().constData());
+			prefs->setPreference(QStringLiteral("importprepoll%1").arg(i).toUtf8().constData(),
+					prePollStrings[i].toUtf8().constData());
+			prefs->setPreference(QStringLiteral("importstartdaemon%1").arg(i).toUtf8().constData(),
+					startDaemonStrings[i].toUtf8().constData());
+			prefs->setPreference(QStringLiteral("importstopdaemon%1").arg(i).toUtf8().constData(),
+					stopDaemonStrings[i].toUtf8().constData());
 		}
 	} else {
 		prefs->setPreference("numberofimports", -1);
@@ -232,13 +264,13 @@ void ImportTab::addImportProgram()
 {
 	int newRow = deviceSelectionTable->rowCount();
 	deviceSelectionTable->setRowCount(newRow + 1);
-	deviceSelectionTable->setItem( newRow, 0, new QTableWidgetItem(QString("")) );
-	deviceSelectionTable->setItem( newRow, 1, new QTableWidgetItem(QString("")) );
+	deviceSelectionTable->setItem( newRow, 0, new QTableWidgetItem(QString()) );
+	deviceSelectionTable->setItem( newRow, 1, new QTableWidgetItem(QString()) );
 	deviceSelectionTable->setCurrentCell(newRow, 0);
 
-	prePollStrings.push_back("");
-	startDaemonStrings.push_back("");
-	stopDaemonStrings.push_back("");
+	prePollStrings.push_back(QString());
+	startDaemonStrings.push_back(QString());
+	stopDaemonStrings.push_back(QString());
 }
 
 
@@ -249,8 +281,13 @@ void ImportTab::removeImportProgram()
 		prePollStrings.erase(prePollStrings.begin() + selectedRow);
 		startDaemonStrings.erase(startDaemonStrings.begin() + selectedRow);
 		stopDaemonStrings.erase(stopDaemonStrings.begin() + selectedRow);
-		deviceSelectionTable->removeRow(selectedRow);
+		{
+			// the vectors are shorter already
+			QSignalBlocker blocker(deviceSelectionTable);
+			deviceSelectionTable->removeRow(selectedRow);
+		}
 		contentsChanged(0, 0);
+		activeCellChanged(0, 0);
 	}
 }
 
@@ -277,47 +314,58 @@ void ImportTab::activeCellChanged(int, int)
 void ImportTab::changeSettings()
 {
 	int selected = deviceSelectionTable->currentRow();
-	if (selected >= 0) {
-		prePollEdit->setText(prePollStrings[selected]);
-		startDaemonEdit->setText(startDaemonStrings[selected]);
-		stopDaemonEdit->setText(stopDaemonStrings[selected]);
-		grabberPreferences->show();
+	if (selected < 0) {
+		closeChangeBox();
+		return;
 	}
+	if (static_cast<int>(prePollStrings.size()) <= selected)
+		return;
+	editedRow = selected;
+	prePollEdit->setText(prePollStrings[selected]);
+	startDaemonEdit->setText(startDaemonStrings[selected]);
+	stopDaemonEdit->setText(stopDaemonStrings[selected]);
+	grabberPreferences->show();
 }
 
 
 void ImportTab::updatePrePollString(const QString &txt)
 {
-	prePollStrings[deviceSelectionTable->currentRow()] = txt;
+	if (0 <= editedRow && editedRow < static_cast<int>(prePollStrings.size()))
+		prePollStrings[editedRow] = txt;
 }
 
 
 void ImportTab::updateStartDaemonString(const QString &txt)
 {
-	startDaemonStrings[deviceSelectionTable->currentRow()] = txt;
+	if (0 <= editedRow && editedRow < static_cast<int>(startDaemonStrings.size()))
+		startDaemonStrings[editedRow] = txt;
 }
 
 
 void ImportTab::updatestopDaemonString(const QString &txt)
 {
-	stopDaemonStrings[deviceSelectionTable->currentRow()] = txt;
+	if (0 <= editedRow && editedRow < static_cast<int>(stopDaemonStrings.size()))
+		stopDaemonStrings[editedRow] = txt;
 }
 
 
 void ImportTab::closeChangeBox()
 {
+	editedRow = -1;
 	grabberPreferences->hide();
-	this->resize(minimumSize());
 }
 
 
 void ImportTab::retranslateStrings()
 {
 	informationText->setHtml(
-		"<p>" + tr("Below you can set which program/process Stopmotion should use "
-		"for grabbing images from the selected device.") + "</p><p>" +
+		QStringLiteral("<p>") + tr("Qt Multimedia shows the device selected under Video Device "
+		"directly. Alternatively, Stopmotion can grab images with an external program.")
+		+ QStringLiteral("</p><p>") +
+		tr("Below you can set which program/process Stopmotion should use "
+		"for grabbing images from the selected device.") + QStringLiteral("</p><p>") +
 		tr("You should always use <b>$VIDEODEVICE</b> and <b>$IMAGEFILE</b> to represent "
-		"the video device and the image file, respectively.") + "</p>");
+		"the video device and the image file, respectively.") + QStringLiteral("</p>"));
 
 	QStringList lst;
 	lst << tr("Name") << tr("Description");
@@ -326,6 +374,7 @@ void ImportTab::retranslateStrings()
 	addButton->setText( tr("&Add") );
 	removeButton->setText( tr("&Remove") );
 	changeButton->setText( tr("&Edit") );
+	setBackendTexts();
 
 	grabberPreferences->setTitle( tr("Import device settings") );
 	prePollLabel->setText( tr("Pre-poll command") );

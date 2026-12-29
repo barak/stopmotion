@@ -1,27 +1,10 @@
-/***************************************************************************
- *   Copyright (C) 2013 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "commandadd.h"
 
-#include <assert.h>
-#include <stdlib.h>
-#include <new>
+#include <cassert>
 #include <memory>
 
 #include "commandremove.h"
@@ -39,51 +22,41 @@ CommandAdd::CommandAdd(AnimationImpl& model, int toScene, int toFrame, int count
 }
 
 CommandAdd::~CommandAdd() {
-	for (Frame* f : frames) {
-		delete f;
-	}
 }
 
-void CommandAdd::addFrame(Frame* frame) {
-	frames.push_back(frame);
+void CommandAdd::addFrame(std::unique_ptr<Frame> f) {
+	frames.push_back(std::move(f));
 }
 
 Command* CommandAdd::execute() {
 	std::unique_ptr<CommandRemove> inverse(
 			new CommandRemove(sv, scene, frame, frames.size()));
 	sv.addFrames(scene, frame, frames);
-	// ownership has been passed, so we must forget the frames
+	// the frames have been moved out
 	frames.clear();
 	delete this;
 	return inverse.release();
 }
 
 void CommandAdd::accept(FileNameVisitor& v) const {
-	for (const Frame* f : frames) {
+	for (const auto& f : frames) {
 		f->accept(v);
 	}
 }
 
 CommandAddFactory::Parameters::Parameters(int scene, int frame, int count)
-		: sc(scene), fr(frame), frameCount(count), twfs(0), twfCount(0),
-		  parameterCount(0) {
-	twfs = static_cast<TemporaryWorkspaceFile*>(malloc(
-			frameCount * sizeof(TemporaryWorkspaceFile)));
+		: sc(scene), fr(frame), frameCount(count), parameterCount(0) {
+	twfs.reserve(frameCount);
 }
 
 CommandAddFactory::Parameters::~Parameters() {
-	for (int i = 0; i != twfCount; ++i) {
-		twfs[i].~TemporaryWorkspaceFile();
-	}
-	free(twfs);
 }
 
 const char* CommandAddFactory::Parameters::addFrame(const char* filename) {
-	assert (twfCount != frameCount);
-	TemporaryWorkspaceFile* p = twfs + twfCount;
-	new (p) TemporaryWorkspaceFile(filename, WorkspaceFileType::image());
-	++twfCount;
-	return p->path();
+	assert(static_cast<int32_t>(twfs.size()) != frameCount);
+	twfs.push_back(std::make_unique<TemporaryWorkspaceFile>(filename,
+			WorkspaceFileType::image()));
+	return twfs.back()->path();
 }
 
 int32_t CommandAddFactory::Parameters::getInteger(int32_t, int32_t) {
@@ -103,12 +76,12 @@ void CommandAddFactory::Parameters::getString(std::string& out,
 	assert(3 <= parameterCount);
 	int index = parameterCount - 3;
 	++parameterCount;
-	out.assign(twfs[index].basename());
+	out.assign(twfs[index]->basename());
 }
 
 void CommandAddFactory::Parameters::retainFiles() {
-	for (int i = 0; i != twfCount; ++i) {
-		twfs[i].retainFile();
+	for (auto& twf : twfs) {
+		twf->retainFile();
 	}
 }
 
@@ -121,16 +94,16 @@ CommandAddFactory::~CommandAddFactory() {
 Command* CommandAddFactory::create(::Parameters& ps, ErrorHandler&) {
 	int sceneCount = sv.sceneCount();
 	if (sceneCount == 0)
-		return 0;
+		return nullptr;
 	int scene = ps.getInteger(0, sceneCount - 1);
 	int frame = ps.getInteger(0, sv.frameCount(scene));
 	int count = ps.getHowMany();
-	CommandAdd* add = new CommandAdd(sv, scene, frame, count);
+	std::unique_ptr<CommandAdd> add(new CommandAdd(sv, scene, frame, count));
 	std::string frameName;
 	for (int i = 0; i != count; ++i) {
 		ps.getString(frameName, "?*.jpg");
 		WorkspaceFile wf(frameName.c_str());
-		add->addFrame(new Frame(wf));
+		add->addFrame(std::make_unique<Frame>(wf));
 	}
-	return add;
+	return add.release();
 }

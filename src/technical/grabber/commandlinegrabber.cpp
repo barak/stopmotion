@@ -1,29 +1,15 @@
-/***************************************************************************
- *   Copyright (C) 2005-2008 by Bjoern Erik Nilsen & Fredrik Berg Kjoelstad*
- *   bjoern.nilsen@bjoernen.com & fredrikbk@hotmail.com                    *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2008 Bjoern Erik Nilsen <bjoern.nilsen@bjoernen.com>
+ * SPDX-FileCopyrightText: 2005-2008 Fredrik Berg Kjoelstad <fredrikbk@hotmail.com>
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "commandlinegrabber.h"
 
 #include <cstdlib>
 #include <cstring>
 
 #include "imagegrabber.h"
-#include "logger.h"
+#include "stopmotion_debug.h"
 #include "src/technical/util.h"
 
 enum WarnIfExitOne { noWarn, doWarn };
@@ -31,33 +17,33 @@ enum WarnIfExitOne { noWarn, doWarn };
 bool callSystem(const char* task, const char* commandLine,
 		WarnIfExitOne warn = doWarn) {
 	if (!commandLine || strlen(commandLine) == 0) {
-		Logger::get().logDebug("No process defined for '%s'", task);
+		qCDebug(STOPMOTION_LOG, "No process defined for '%s'", task);
 		return true;
 	}
-	Logger::get().logDebug("Attempting task '%s'", task);
+	qCDebug(STOPMOTION_LOG, "Attempting task '%s'", task);
 	int r = system(commandLine);
 	if (!WIFEXITED(r)) {
-		Logger::get().logFatal("Could not start task '%s': %s", task,
+		qCWarning(STOPMOTION_LOG, "Could not start task '%s': %s", task,
 				commandLine);
 		return false;
 	}
 	int code = WEXITSTATUS(r);
 	if (code == 0 || code == 256) {
 		// vgrabberj in daemon mode uses return code 256
-		Logger::get().logDebug("Task '%s' returned code %d: %s", task, code,
+		qCDebug(STOPMOTION_LOG, "Task '%s' returned code %d: %s", task, code,
 				commandLine);
 		return true;
 	}
 	if (code == 1) {
 		if (warn == doWarn)
-			Logger::get().logWarning("Task '%s' returned code %d: %s", task, code,
+			qCWarning(STOPMOTION_LOG, "Task '%s' returned code %d: %s", task, code,
 					commandLine);
 		else
-			Logger::get().logDebug("Task '%s' returned code %d: %s", task, code,
+			qCDebug(STOPMOTION_LOG, "Task '%s' returned code %d: %s", task, code,
 					commandLine);
 		return true;
 	}
-	Logger::get().logFatal(
+	qCWarning(STOPMOTION_LOG,
 		"Task '%s' returned code %d: %s",
 				task, code, commandLine);
 	return false;

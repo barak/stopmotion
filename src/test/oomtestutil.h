@@ -1,28 +1,13 @@
-/***************************************************************************
- *   Copyright (C) 2013 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #ifndef OOMTESTUTIL_H_
 #define OOMTESTUTIL_H_
 
 // sadly, can't simply forward-declare FILE
-#include <stdio.h>
+#include <cstdio>
 
 /**
  * Interface class for mock file systems, and the facade for the real file
@@ -66,6 +51,13 @@ void setMallocsUntilFailure(int successes);
  * Sets that there will be no artificial memory allocation failures.
  */
 void cancelAnyMallocFailure();
+
+/**
+ * Returns 1 if artificial memory allocation failures work, 0 otherwise.
+ * They do not work if a tool such as AddressSanitizer or Valgrind replaces
+ * @c malloc.
+ */
+int mallocFailuresWork();
 
 /**
  * Returns a counter of the number of (successful or unsuccessful) calls to

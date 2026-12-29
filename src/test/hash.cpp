@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2013 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "hash.h"
 
@@ -43,8 +28,8 @@ void Hash::add(const char* string) {
 	add(s);
 }
 
-void Hash::add(Hash h) {
-	add(h.h);
+void Hash::add(Hash other) {
+	add(other.h);
 }
 
 void Hash::add(FILE* fh) {
@@ -57,10 +42,8 @@ void Hash::add(FILE* fh) {
 		for (size_t i = 0; i != r; ++i)
 			s.add(buffer[i]);
 	}
-	if (r == 0) {
-		if (ferror(fh))
-			throw std::ios_base::failure("error reading file for hash");
-	}
+	if (ferror(fh))
+		throw std::ios_base::failure("error reading file for hash");
 	fseek(fh, fpos, SEEK_SET);
 	add(s);
 }

@@ -1,29 +1,14 @@
-/***************************************************************************
- *   Copyright (C) 2013 by Linuxstopmotion contributors;                   *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "command.h"
 #include "../filenamevisitor.h"
 #include "undoredoobserver.h"
 
 #include <list>
-#include <stdint.h>
+#include <cstdint>
 
 // help out Eclipse's C++ parsing
 #ifndef INT32_MAX
@@ -34,7 +19,7 @@
  * Command list, for example the Undo or Redo stack.
  */
 class CommandList {
-	typedef std::list<Command*> clist;
+	using clist = std::list<Command*>;
 	clist cs;
 public:
 	/**
@@ -44,11 +29,11 @@ public:
 	 */
 	class NullAdder {
 		CommandList& cl;
-		NullAdder(const NullAdder&);
-		NullAdder& operator=(const NullAdder&);
+		NullAdder(const NullAdder&) = delete;
+		NullAdder& operator=(const NullAdder&) = delete;
 	public:
-		NullAdder(CommandList& c) : cl(c) {
-			cl.cs.push_front(0);
+		explicit NullAdder(CommandList& c) : cl(c) {
+			cl.cs.push_front(nullptr);
 		}
 		~NullAdder() {
 			if (!cl.cs.front())
@@ -183,15 +168,13 @@ int32_t Parameters::getHowMany() {
 	return getInteger(1, INT32_MAX);
 }
 
-CommandHistory::CommandHistory() : past(0), future(0), observer(0),
-		previousCanUndo(false), previousCanRedo(false) {
-	past = new CommandList();
-	future = new CommandList();
+CommandHistory::CommandHistory()
+		: past(std::make_unique<CommandList>()),
+		  future(std::make_unique<CommandList>()), observer(nullptr),
+		  previousCanUndo(false), previousCanRedo(false) {
 }
 
 CommandHistory::~CommandHistory() {
-	delete past;
-	delete future;
 }
 
 bool CommandHistory::canUndo() const {
@@ -214,7 +197,12 @@ void CommandHistory::redo() {
 
 void CommandHistory::execute(Command& c) {
 	future->clear();
-	future->push(c);
+	try {
+		future->push(c);
+	} catch (...) {
+		delete &c;
+		throw;
+	}
 	redo();
 	notifyObserver();
 }

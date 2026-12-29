@@ -1,26 +1,11 @@
-/***************************************************************************
- *   Copyright (C) 2005-2014 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2014 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "animation.h"
 
-#include "src/foundation/logger.h"
+#include "stopmotion_debug.h"
 #include "src/foundation/uiexception.h"
 #include "src/technical/audio/qtaudiodriver.h"
 #include "src/technical/video/videofactory.h"
@@ -40,15 +25,14 @@
 #include "src/technical/audio/audiodriver.h"
 #include "src/technical/stringiterator.h"
 
-#include <assert.h>
-#include <stdlib.h>
-#include <string.h>
-#include <errno.h>
+#include <cassert>
+#include <cstdlib>
+#include <cerrno>
 #include <unistd.h>
 #include <vector>
-#include <sstream>
 #include <string>
 #include <memory>
+#include <optional>
 
 
 class UndoRedoObserver;
@@ -59,18 +43,19 @@ bool ensureUnlinked(const char* path) {
 }
 
 class ErrorCapture : public ErrorHandler {
-	UiException* exception;
+	std::optional<UiException> exception;
 public:
-	ErrorCapture() : exception(0) {
+	ErrorCapture(const ErrorCapture&) = delete;
+	ErrorCapture& operator=(const ErrorCapture&) = delete;
+	ErrorCapture() {
 	}
 	~ErrorCapture() override {
-		delete exception;
 	}
   void error(UiException e) override {
 		// We will only bother recording the first exception we come across.
 		// Better is clearly possible.
 		if (!exception) {
-			exception = new UiException(e);
+			exception = e;
 		}
 	}
 	void throwException() {
@@ -84,40 +69,23 @@ public:
 FailedToInitializeCommandLogger::FailedToInitializeCommandLogger() {
 }
 
-const char* FailedToInitializeCommandLogger::what() const throw () {
+const char* FailedToInitializeCommandLogger::what() const noexcept {
 	return "Failed to initialize command logger";
 }
 
 Animation::Animation()
-		: scenes(0), executor(0), logger(0), serializer(0), audioDriver(0),
-		  isAudioDriverInitialized(false), frontend(0) {
-	std::unique_ptr<SceneVector> scs(new SceneVector);
-	std::unique_ptr<ObserverNotifier> on(new ObserverNotifier(scs.get(), 0));
-	scs.release();
-	std::unique_ptr<ProjectSerializer> szer(new ProjectSerializer);
-	std::unique_ptr<AudioDriver> ad(new QtAudioDriver());
-	std::unique_ptr<Executor> ex(makeAnimationCommandExecutor(*on));
-	std::unique_ptr<FileCommandLogger> lgr(new FileCommandLogger);
-	ex->setCommandLogger(lgr->getLogger());
-	scenes = on.release();
-	serializer = szer.release();
-	executor = ex.release();
-	logger = lgr.release();
-	audioDriver = ad.release();
+		: scenes(std::make_unique<ObserverNotifier>(
+				std::make_unique<SceneVector>(), nullptr)),
+		  executor(makeAnimationCommandExecutor(*scenes)),
+		  logger(std::make_unique<FileCommandLogger>()),
+		  serializer(std::make_unique<ProjectSerializer>()),
+		  audioDriver(std::make_unique<QtAudioDriver>()),
+		  isAudioDriverInitialized(false), frontend(nullptr) {
+	executor->setCommandLogger(logger->getLogger());
 }
 
 
 Animation::~Animation() {
-	delete scenes;
-	scenes = NULL;
-	delete serializer;
-	serializer = NULL;
-	delete audioDriver;
-	audioDriver = NULL;
-	delete executor;
-	executor = NULL;
-	delete logger;
-	logger = NULL;
 }
 
 
@@ -196,19 +164,10 @@ void Animation::addSound(int32_t scene, int32_t frameNumber,
 		const char *soundFile) {
 	TemporaryWorkspaceFile soundFileWs(soundFile,
 			WorkspaceFileType::sound());
-	std::unique_ptr<Sound> sound(new Sound());
-	std::stringstream ss;
-	std::stringstream::pos_type zeroOffset = ss.tellp();
-	ss << "Sound " << WorkspaceFile::getSoundNumber();
-	int size = (ss.tellp() - zeroOffset) + 1;
-	char* soundName = new char[size];
-	std::string sc = ss.str();
-	strncpy(soundName, sc.c_str(), size);
-	const char* oldName = sound->setName(soundName);
-	assert(oldName == NULL);
+	const std::string soundName = "Sound " + std::to_string(WorkspaceFile::getSoundNumber());
 	int32_t index = soundCount(scene, frameNumber);
 	executor->execute(Commands::addSound, scene, frameNumber,
-			index, soundFileWs.basename(), soundName);
+			index, soundFileWs.basename(), soundName.c_str());
 	soundFileWs.retainFile();
 	WorkspaceFile::nextSoundNumber();
 }
@@ -257,25 +216,25 @@ const char* Animation::getProjectFile() {
 
 
 void Animation::clear() {
-	logger->setLogFile(0);
+	logger->setLogFile(nullptr);
 	scenes->clear();
 	executor->clearHistory();
 	WorkspaceFile::clear();
 }
 
 
-void Animation::setScenes(const std::vector<Scene*>& sv) {
+void Animation::setScenes(std::vector<std::unique_ptr<Scene>>& sv) {
 	int count = sv.size();
 	scenes->preallocateScenes(count);
 	scenes->clear();
 	for (int i = 0; i != count; ++i) {
-		scenes->addScene(i, sv[i]);
+		scenes->addScene(i, std::move(sv[i]));
 	}
 }
 
 bool Animation::loadFromDat(const char* filename,
 		const char* projectFilename) {
-	std::vector<Scene*> sv;
+	std::vector<std::unique_ptr<Scene>> sv;
 	if (ProjectSerializer::openDat(sv, filename)) {
 		setScenes(sv);
 		serializer->resetProjectFile(projectFilename);
@@ -286,11 +245,13 @@ bool Animation::loadFromDat(const char* filename,
 
 
 void Animation::openProject(const char *filename) {
-	logger->setLogFile(0);
+	assert(filename != nullptr);
+	// keep the current project if the new one cannot be opened
+	ProjectSerializer::checkSto(filename);
+	logger->setLogFile(nullptr);
 	clear();
 	initializeCommandLog();
-	assert(filename != 0);
-	vector<Scene*> newScenes = serializer->openSto(filename);
+	std::vector<std::unique_ptr<Scene>> newScenes = serializer->openSto(filename);
 	setScenes(newScenes);
 }
 
@@ -304,17 +265,17 @@ FILE* Animation::initializeCommandLog() {
 }
 
 void Animation::saveProject(const char *filename) {
-	assert(filename != 0);
+	assert(filename != nullptr);
 	WorkspaceFile newDat(WorkspaceFile::newModelFile);
 	if (!ensureUnlinked(newDat.path())) {
-		Logger::get().logWarning("newModelFile not removed prior to saving");
+		qCWarning(STOPMOTION_LOG, "newModelFile not removed prior to saving");
 	}
 	serializer->save(filename, *scenes, frontend);
 	WorkspaceFile currentDat(WorkspaceFile::currentModelFile);
 	if (!ensureUnlinked(currentDat.path())) {
-		Logger::get().logWarning("currentModelFile not removed after saving");
+		qCWarning(STOPMOTION_LOG, "currentModelFile not removed after saving");
 	}
-	logger->setLogFile(0);
+	logger->setLogFile(nullptr);
 	initializeCommandLog();
 	if (rename(newDat.path(), currentDat.path()) < 0)
 		throw FailedToInitializeCommandLogger();
@@ -366,7 +327,7 @@ void Animation::attach(Observer* o) {
 	scenes->addObserver(o);
 }
 
-void Animation::detach(Observer* o) {
+void Animation::detach(const Observer* o) {
 	scenes->removeObserver(o);
 }
 
@@ -384,7 +345,7 @@ int Animation::soundCount(int scene, int frame) const {
 }
 
 void Animation::playSounds(int scene, int frame) const {
-	scenes->playSounds(scene, frame, audioDriver);
+	scenes->playSounds(scene, frame, audioDriver.get());
 }
 
 void Animation::newScene(int32_t index) {
@@ -423,9 +384,9 @@ void Animation::shutdownAudioDevice() {
 
 
 bool Animation::exportToVideo(VideoEncoder * encoder, int playbackSpeed) {
-	VideoFactory factory(scenes);
+	VideoFactory factory(scenes.get());
 	frontend->showProgress(Frontend::exporting, 0);
-	if (factory.createVideoFile(encoder, playbackSpeed) != NULL) {
+	if (factory.createVideoFile(encoder, playbackSpeed) != nullptr) {
 		frontend->hideProgress();
 		return true;
 	}
@@ -454,7 +415,7 @@ void Animation::clearHistory() {
 	executor->clearHistory();
 }
 
-void Animation::resync(std::exception& e) {
+void Animation::resync(const std::exception& e) {
 	if (frontend)
 		frontend->reportWarning(e.what());
 	scenes->resync();
@@ -483,7 +444,9 @@ class GetLine {
 	char* buffer;
 	size_t size;
 public:
-	GetLine(FILE* handle) : fh(handle), buffer(0), size(0) {
+	GetLine(const GetLine&) = delete;
+	GetLine& operator=(const GetLine&) = delete;
+	explicit GetLine(FILE* handle) : fh(handle), buffer(nullptr), size(0) {
 	}
 	~GetLine() {
 		free(buffer);

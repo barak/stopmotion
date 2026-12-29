@@ -1,26 +1,11 @@
-/***************************************************************************
- *   Copyright (C) 2005-2024 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2024 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
 #include "projectserializer.h"
 
-#include "src/foundation/logger.h"
+#include "stopmotion_debug.h"
 #include "src/domain/filenamevisitor.h"
 #include "src/domain/animation/scene.h"
 #include "src/domain/animation/frame.h"
@@ -29,17 +14,24 @@
 #include "src/domain/animation/workspacefile.h"
 #include "src/presentation/frontends/frontend.h"
 
-#include <libxml/tree.h>
+#include <KArchiveDirectory>
+#include <KArchiveFile>
+#include <KTar>
 
-#include <assert.h>
-#include <fcntl.h>
-#include <stdio.h>
-#include <archive.h>
-#include <archive_entry.h>
+#include <QDomDocument>
+#include <QDomElement>
+#include <QFile>
+#include <QFileInfo>
+#include <QString>
+#include <QXmlStreamWriter>
+
+#include <cassert>
+#include <cstdio>
 #include <cstring>
-#include <errno.h>
+#include <cerrno>
 #include <iosfwd>
 #include <map>
+#include <memory>
 #include <string>
 #include <set>
 
@@ -48,7 +40,11 @@ FileException::FileException(const char* functionName, int errorno) {
 			strerror(errorno));
 }
 
-const char* FileException::what() const throw() {
+FileException::FileException(const char* functionName, const char* message) {
+	snprintf(buffer, sizeof(buffer), "%s(): %s", functionName, message);
+}
+
+const char* FileException::what() const noexcept {
 	return buffer;
 }
 
@@ -57,68 +53,102 @@ public:
 	ProjectFileCreationException(const char* functionName, int errorno)
 			: FileException(functionName, errorno) {
 	}
+	ProjectFileCreationException(const char* functionName,
+			const QString& message)
+			: FileException(functionName, message.toLocal8Bit().constData()) {
+	}
 };
 
 class ProjectFileReadException : public FileException {
 public:
-	ProjectFileReadException(const char* functionName, int errorno)
-			: FileException(functionName, errorno) {
+	ProjectFileReadException(const char* functionName, const QString& message)
+			: FileException(functionName, message.toLocal8Bit().constData()) {
 	}
 };
 
-ProjectSerializer::ProjectSerializer() : projectFile(0) {
-	LIBXML_TEST_VERSION;
+namespace {
+// Project files are uncompressed tar archives. Pass the type explicitly, as
+// KTar cannot guess it from the .sto extension.
+const QString tarMimeType = QStringLiteral("application/x-tar");
+}
+
+ProjectSerializer::ProjectSerializer() {
 }
 
 ProjectSerializer::~ProjectSerializer() {
-	resetProjectFile();
 }
 
 class TarFileRead {
-	struct archive* tar = archive_read_new();
-	struct archive_entry *entry;
+	KTar tar;
+	template<typename F>
+	static void forEachFile(const KArchiveDirectory* dir,
+			const QString& prefix, F& f) {
+		const QStringList names = dir->entries();
+		for (const QString& name : names) {
+			const KArchiveEntry* entry = dir->entry(name);
+			const QString path = prefix + name;
+			if (entry->isDirectory()) {
+				forEachFile(static_cast<const KArchiveDirectory*>(entry),
+						path + QLatin1Char('/'), f);
+			} else if (entry->isFile() && entry->symLinkTarget().isEmpty()) {
+				f(path, static_cast<const KArchiveFile*>(entry));
+			}
+		}
+	}
 public:
-	TarFileRead(const char* filename) {
-		if (archive_read_support_format_tar(tar) != ARCHIVE_OK) {
-			throw ProjectFileReadException("archive_read_support_format_tar", errno);
+	explicit TarFileRead(const char* filename)
+			: tar(QString::fromLocal8Bit(filename), tarMimeType) {
+		if (!tar.open(QIODevice::ReadOnly)) {
+			// KTar does not say why it could not open the file itself
+			QFile file(QString::fromLocal8Bit(filename));
+			if (!file.open(QIODevice::ReadOnly))
+				throw ProjectFileReadException("QFile::open", file.errorString());
+			throw ProjectFileReadException("KTar::open", tar.errorString());
 		}
-		if (archive_read_open_filename(tar, filename, 4096) != ARCHIVE_OK) {
-			throw ProjectFileReadException("archive_read_open_filename", errno);
+	}
+	/**
+	 * Calls f(path, file) for each regular file in the archive, with its path
+	 * relative to the root of the archive.
+	 */
+	template<typename F>
+	void forEachFile(F f) {
+		forEachFile(tar.directory(), QString(), f);
+	}
+	static void extract(const KArchiveFile* file, const std::string& filename) {
+		std::unique_ptr<QIODevice> in(file->createDevice());
+		if (!in)
+			throw ProjectFileReadException("KArchiveFile::createDevice",
+					QStringLiteral("cannot read %1").arg(file->name()));
+		QFile out(QString::fromLocal8Bit(filename.c_str()));
+		if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+			throw ProjectFileReadException("QFile::open", out.errorString());
+		char buffer[65536];
+		qint64 n;
+		qint64 total = 0;
+		while (0 < (n = in->read(buffer, sizeof(buffer)))) {
+			if (out.write(buffer, n) != n)
+				throw ProjectFileReadException("QFile::write", out.errorString());
+			total += n;
 		}
-	}
-	~TarFileRead() {
-	}
-	bool next() {
-		int ret = archive_read_next_header(tar, &entry);
-		if (ret == ARCHIVE_OK || ret == ARCHIVE_RETRY || ret == ARCHIVE_WARN)
-			return true;
-		if (ret == ARCHIVE_FATAL)
-			throw ProjectFileReadException("archive_read_next_header", errno);
-		return false;
-	}
-	const char *regularFileFilename() const {
-		return archive_entry_filetype(entry) == AE_IFREG ? archive_entry_pathname(entry) : 0;
-	}
-	void extract(std::string& filename) {
-		filename.c_str();
-		int fd = open(&filename[0], O_WRONLY | O_CREAT | O_TRUNC, 0666);
-		if (fd < 0)
-			throw ProjectFileReadException("open", errno);
-		if (archive_read_data_into_fd(tar, fd) < 0) {
-			throw ProjectFileReadException("archive_read_data_into_fd", errno);
-		}
+		if (n < 0)
+			throw ProjectFileReadException("QIODevice::read", in->errorString());
+		// KTar opens truncated archives without complaint
+		if (total != file->size())
+			throw ProjectFileReadException("KArchiveFile::createDevice",
+					QStringLiteral("%1 is truncated").arg(file->name()));
+		out.close();
+		if (out.error() != QFileDevice::NoError)
+			throw ProjectFileReadException("QFile::close", out.errorString());
 	}
 	void finish() {
-		if (archive_read_close(tar) != ARCHIVE_OK)
-			throw ProjectFileReadException("archive_read_close", errno);
-		if (archive_read_free(tar) != ARCHIVE_OK)
-			throw ProjectFileReadException("archive_read_finish", errno);
-		tar = NULL;
+		if (!tar.close())
+			throw ProjectFileReadException("KTar::close", tar.errorString());
 	}
 };
 
 class StoFileRead {
 	TarFileRead tar;
+public:
 	static bool isProjectFile(const char* filename) {
 		if (filename) {
 			const char* slash1 = strchr(filename, '/');
@@ -147,39 +177,39 @@ class StoFileRead {
 				if (slash2) {
 					std::ptrdiff_t dirLen = slash2 - slash1;
 					++slash2;
-					if ((strncmp(images, slash1, dirLen) == 0
-							|| strncmp(sounds, slash1, dirLen))
-							&& strchr(slash2, '/') == 0) {
+					if (((dirLen == sizeof(images) - 1
+								&& strncmp(images, slash1, dirLen) == 0)
+							|| (dirLen == sizeof(sounds) - 1
+								&& strncmp(sounds, slash1, dirLen) == 0))
+							&& strchr(slash2, '/') == nullptr) {
 						return slash2;
 					}
 				}
 			}
 		}
-		return 0;
+		return nullptr;
 	}
-public:
-	StoFileRead(const char* filename) : tar(filename) {
+	explicit StoFileRead(const char* filename) : tar(filename) {
 	}
 	~StoFileRead() {
 	}
 	void unpack() {
-		while (tar.next()) {
-			const char* fn = tar.regularFileFilename();
+		tar.forEachFile([](const QString& path, const KArchiveFile* file) {
+			const QByteArray name = path.toLocal8Bit();
+			const char* fn = name.constData();
 			const char* base = imageOrSoundFile(fn);
 			if (base) {
 				// image or sound
 				WorkspaceFile wf(base);
-				std::string path = wf.path();
-				tar.extract(path);
+				TarFileRead::extract(file, wf.path());
 			} else if (isProjectFile(fn)) {
 				WorkspaceFile dat(WorkspaceFile::currentModelFile);
-				std::string path = dat.path();
-				tar.extract(path);
-			} else if (fn) {
-				Logger::get().logWarning(
+				TarFileRead::extract(file, dat.path());
+			} else {
+				qCWarning(STOPMOTION_LOG,
 						"Did not know what to do with tarred file %s", fn);
 			}
-		}
+		});
 	}
 	void finish() {
 		tar.finish();
@@ -194,62 +224,120 @@ void readSto(const char* filename) {
 
 // appends .sto to filename if appropriate to make a project filename
 void ProjectSerializer::setProjectFile(const char *filename) {
-	static const char appendix[] = ".sto";
-	const size_t len = strlen(filename);
-	char* newProjectFile = new char[len + sizeof(appendix)];
-	strcpy(newProjectFile, filename);
+	projectFile = filename;
 	const char *dotPtr = strrchr(filename, '.');
-	if (dotPtr == NULL || strcmp(dotPtr, ".sto") != 0) {
-		strcat(newProjectFile, ".sto");
-	}
-	delete[] projectFile;
-	projectFile = newProjectFile;
+	if (dotPtr == nullptr || strcmp(dotPtr, ".sto") != 0)
+		projectFile += ".sto";
 }
 
-bool ProjectSerializer::openDat(std::vector<Scene*>& out, const char* filename) {
-	xmlDocPtr doc = xmlReadFile(filename, NULL, 0);
-	if (!doc) {
-		Logger::get().logWarning("Couldn't load XML file");
+bool ProjectSerializer::openDat(std::vector<std::unique_ptr<Scene>>& out, const char* filename) {
+	QFile file(QString::fromLocal8Bit(filename));
+	QDomDocument doc;
+	if (!file.open(QIODevice::ReadOnly) || !doc.setContent(&file)) {
+		qCWarning(STOPMOTION_LOG, "Couldn't load XML file");
 		return false;
 	}
-	xmlNodePtr rootNode = xmlDocGetRootElement(doc);
 	out.clear();
-	getAttributes(rootNode, out);
-	xmlFreeDoc(doc);
-	xmlCleanupParser();
+	try {
+		getAttributes(doc.documentElement(), out);
+	} catch (...) {
+		out.clear();
+		throw;
+	}
 	return true;
 }
 
-std::vector<Scene*> ProjectSerializer::openSto(const char *filename) {
-	assert(filename != NULL);
+std::vector<std::unique_ptr<Scene>> ProjectSerializer::openSto(const char *filename) {
+	assert(filename != nullptr);
 	setProjectFile(filename);
-	readSto(projectFile);
+	readSto(projectFile.c_str());
 	WorkspaceFile dat(WorkspaceFile::currentModelFile);
-	std::vector<Scene*> sVect;
-	openDat(sVect, dat.path());
+	std::vector<std::unique_ptr<Scene>> sVect;
+	if (!openDat(sVect, dat.path()))
+		throw ProjectFileReadException("openSto",
+				QStringLiteral("%1 contains no readable project description")
+				.arg(QString::fromStdString(projectFile)));
 	return sVect;
+}
+
+// Collects the files referenced within scenes, like getAttributes() does
+static void getReferencedFiles(const QDomNode& node, bool& inScene,
+		std::vector<QString>& files) {
+	for (QDomNode currNode = node; !currNode.isNull();
+			currNode = currNode.nextSibling()) {
+		const QDomElement element = currNode.toElement();
+		if (!element.isNull()) {
+			const QString nodeName = element.tagName();
+			if ((nodeName == QLatin1String("img")
+					|| nodeName == QLatin1String("audio"))
+					&& element.hasAttribute(QStringLiteral("src")) && inScene) {
+				files.push_back(element.attribute(QStringLiteral("src")));
+			} else if (nodeName == QLatin1String("seq")) {
+				inScene = true;
+			}
+		}
+		getReferencedFiles(currNode.firstChild(), inScene, files);
+	}
+}
+
+void ProjectSerializer::checkSto(const char *filename) {
+	assert(filename != nullptr);
+	// appends .sto like setProjectFile() does
+	std::string name(filename);
+	const char *dotPtr = strrchr(filename, '.');
+	if (dotPtr == nullptr || strcmp(dotPtr, ".sto") != 0)
+		name += ".sto";
+	const QString qName = QString::fromLocal8Bit(name.c_str());
+	TarFileRead tar(name.c_str());
+	const qint64 archiveSize = QFileInfo(qName).size();
+	std::set<QString> files;
+	const KArchiveFile* dat = nullptr;
+	tar.forEachFile([&](const QString& path, const KArchiveFile* file) {
+		// KTar opens truncated archives without complaint
+		if (archiveSize < file->position() + file->size())
+			throw ProjectFileReadException("checkSto",
+					QStringLiteral("%1 is truncated").arg(qName));
+		const QByteArray fn = path.toLocal8Bit();
+		const char* base = StoFileRead::imageOrSoundFile(fn.constData());
+		if (base) {
+			files.insert(QString::fromLocal8Bit(base));
+		} else if (StoFileRead::isProjectFile(fn.constData())) {
+			dat = file;
+		}
+	});
+	QDomDocument doc;
+	if (!dat || !doc.setContent(dat->data()))
+		throw ProjectFileReadException("checkSto",
+				QStringLiteral("%1 contains no readable project description")
+				.arg(qName));
+	bool inScene = false;
+	std::vector<QString> referenced;
+	getReferencedFiles(doc.documentElement(), inScene, referenced);
+	for (const QString& file : referenced) {
+		if (files.find(file) == files.end())
+			throw ProjectFileReadException("checkSto",
+					QStringLiteral("%1 is missing from the project").arg(file));
+	}
 }
 
 class UniqueVisitor: public FileNameVisitor {
 	std::set<std::string> visited;
 	FileNameVisitor* del;
 public:
-	UniqueVisitor(FileNameVisitor* delegate) :
+	explicit UniqueVisitor(FileNameVisitor* delegate) :
 			del(delegate) {
 	}
 	~UniqueVisitor() override {
 	}
 	void visitImage(const char* path) override {
 		std::string p(path);
-		if (visited.find(p) == visited.end()) {
-			visited.insert(p);
+		if (visited.insert(p).second) {
 			del->visitImage(path);
 		}
 	}
 	void visitSound(const char* path) override {
 		std::string p(path);
-		if (visited.find(p) == visited.end()) {
-			visited.insert(p);
+		if (visited.insert(p).second) {
 			del->visitSound(path);
 		}
 	}
@@ -286,50 +374,34 @@ public:
 };
 
 class TarFileWrite {
-	struct archive* tar = archive_write_new();
+	QString filename;
+	KTar tar;
 public:
-	TarFileWrite(const char* tarFilename) {
-		if (archive_write_set_format_ustar(tar) != ARCHIVE_OK) {
-			throw ProjectFileCreationException("archive_write_set_format_ustar", errno);
-		}
-		if (archive_write_open_filename(tar, tarFilename) != ARCHIVE_OK) {
-			throw ProjectFileCreationException("archive_write_open_filename", errno);
-		}
-	}
-	~TarFileWrite() {
+	explicit TarFileWrite(const char* tarFilename)
+			: filename(QString::fromLocal8Bit(tarFilename)),
+			  tar(filename, tarMimeType) {
+		if (!tar.open(QIODevice::WriteOnly))
+			throw ProjectFileCreationException("KTar::open", tar.errorString());
 	}
 	void add(const char* realPath, const char* storedPath) {
-		char buff[4096];
-		int fd;
-		int len;
-		struct stat st;
-		struct archive_entry *entry = archive_entry_new();
-		if (stat(realPath, &st) < 0)
-			throw ProjectFileCreationException("stat", errno);
-		archive_entry_copy_stat(entry, &st);
-		if (storedPath)
-			archive_entry_set_pathname(entry, storedPath);
-		if (archive_write_header(tar, entry) != ARCHIVE_OK)
-			throw ProjectFileCreationException("archive_write_header", errno);
-
-		fd = open(realPath, O_RDONLY);
-		if (fd < 0)
-			throw ProjectFileCreationException("open", errno);
-		len = read(fd, buff, sizeof(buff));
-		while (len > 0) {
-			if (archive_write_data(tar, buff, len) < 0)
-				throw ProjectFileCreationException("archive_write_data", errno);
-			len = read(fd, buff, sizeof(buff));
-		}
-		close(fd);
-		archive_entry_free(entry);
+		if (!tar.addLocalFile(QString::fromLocal8Bit(realPath),
+				QString::fromLocal8Bit(storedPath)))
+			throw ProjectFileCreationException("KTar::addLocalFile",
+					tar.errorString());
 	}
 	void eof() {
-		if (archive_write_close(tar) != ARCHIVE_OK)
-			throw ProjectFileCreationException("archive_write_close", errno);
-		if (archive_write_free(tar) != ARCHIVE_OK)
-			throw ProjectFileCreationException("archive_write_free", errno);
-		tar = NULL;
+		if (!tar.close())
+			throw ProjectFileCreationException("KTar::close", tar.errorString());
+		// A tar archive ends with two zero-filled blocks, which KTar does not
+		// write. Add them, as earlier versions of Stopmotion did (#16).
+		QFile file(filename);
+		if (!file.open(QIODevice::WriteOnly | QIODevice::Append)
+				|| file.write(QByteArray(2 * 512, '\0')) != 2 * 512
+				|| !file.flush())
+			throw ProjectFileCreationException("QFile::write", file.errorString());
+		file.close();
+		if (file.error() != QFileDevice::NoError)
+			throw ProjectFileCreationException("QFile::close", file.errorString());
 	}
 };
 
@@ -340,7 +412,7 @@ class StoFileWrite {
 	TarPath soundPath;
 	std::set<std::string> alreadyPacked;
 public:
-	StoFileWrite(const char* stoFilename)
+	explicit StoFileWrite(const char* stoFilename)
 			: tar(stoFilename),
 			  name(getProjectName(stoFilename)),
 			  imagePath(name, "/images/"),
@@ -399,148 +471,148 @@ void writeSto(const char* filename, const char* xmlProjectFile,
  */
 void ProjectSerializer::save(const char *filename,
 		const AnimationImpl& anim, Frontend *frontend) {
-	assert(filename != NULL);
-	assert(frontend != NULL);
+	assert(filename != nullptr);
+	assert(frontend != nullptr);
 
+	const std::string previousFile = projectFile;
 	setProjectFile(filename);
 
-	xmlDocPtr doc = xmlNewDoc(BAD_CAST "1.0");
-	xmlCreateIntSubset(doc, BAD_CAST "smil",
-			BAD_CAST "-//W3C//DTD SMIL 2.0//EN",
-			BAD_CAST "http://www.w3.org/2001/SMIL20/SMIL20.dtd");
+	try {
+		WorkspaceFile newDat(WorkspaceFile::newModelFile);
+		writeDat(newDat.path(), anim, frontend);
 
-	xmlNodePtr rootNode = xmlNewNode(NULL, BAD_CAST "smil");
-	xmlNewProp(rootNode, BAD_CAST "xmlns",
-			BAD_CAST "http://www.w3.org/2001/SMIL20/Language");
-	xmlNewProp(rootNode, BAD_CAST "xml:lang", BAD_CAST "en");
-	xmlNewProp(rootNode, BAD_CAST "title", BAD_CAST "Stopmotion");
-	xmlDocSetRootElement(doc, rootNode);
-
-	setAttributes(rootNode, anim, frontend);
-
-	WorkspaceFile newDat(WorkspaceFile::newModelFile);
-	saveDOMToFile(doc, newDat.path());
-
-	xmlFreeDoc(doc);
-	xmlCleanupParser();
-
-	// Write out new.dat file. The recovery system will ignore it until...
-	writeSto(projectFile, newDat.path(), anim);
+		// Write out new.dat file. The recovery system will ignore it until...
+		writeSto(projectFile.c_str(), newDat.path(), anim);
+	} catch (...) {
+		frontend->hideProgress();
+		projectFile = previousFile;
+		throw;
+	}
 	int numElem = anim.sceneCount();
 	frontend->updateProgress(numElem);
 	frontend->hideProgress();
 }
 
-void ProjectSerializer::setAttributes(xmlNodePtr rootNode,
+void ProjectSerializer::writeDat(const char* filename,
 		const AnimationImpl& anim, Frontend *frontend) {
-	xmlNodePtr node = NULL;
-	const Frame *frame = NULL;
-	const Sound *sound = NULL;
+	QFile file(QString::fromLocal8Bit(filename));
+	if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+		throw ProjectFileCreationException("QFile::open", file.errorString());
+	QXmlStreamWriter writer(&file);
+	writer.setAutoFormatting(true);
+	writer.setAutoFormattingIndent(2);
+	writer.writeStartDocument();
+	writer.writeDTD(QStringLiteral("<!DOCTYPE smil PUBLIC \"-//W3C//DTD SMIL 2.0//EN\" "
+			"\"http://www.w3.org/2001/SMIL20/SMIL20.dtd\">"));
+	writer.writeStartElement(QStringLiteral("smil"));
+	writer.writeDefaultNamespace(
+			QStringLiteral("http://www.w3.org/2001/SMIL20/Language"));
+	writer.writeAttribute(QStringLiteral("xml:lang"), QStringLiteral("en"));
+	writer.writeAttribute(QStringLiteral("title"), QStringLiteral("Stopmotion"));
 
-	xmlNodePtr scenes = xmlNewChild(rootNode, NULL, BAD_CAST "scenes", NULL);
-
+	writer.writeStartElement(QStringLiteral("scenes"));
 	int numScenes = anim.sceneCount();
 	frontend->showProgress(Frontend::savingScenesToDisk, numScenes);
 	for (int i = 0; i < numScenes; ++i) {
 		frontend->updateProgress(i);
-		// Scenes
-		node = xmlNewChild(scenes, NULL, BAD_CAST "seq", NULL);
-
-		// Images
-		xmlNodePtr images = xmlNewChild(node, NULL, BAD_CAST "images", NULL);
+		writer.writeStartElement(QStringLiteral("seq"));
+		writer.writeStartElement(QStringLiteral("images"));
 		const Scene* scene = anim.getScene(i);
 		int numFrames = scene->getSize();
 		for (int j = 0; j < numFrames; ++j) {
-			frame = scene->getFrame(j);
-			const char *filename = frame->getBasename();
-			node = xmlNewChild(images, NULL, BAD_CAST "img", NULL);
-			xmlNewProp(node, BAD_CAST "src", BAD_CAST filename);
-
-			// Sounds
+			const Frame* frame = scene->getFrame(j);
+			writer.writeStartElement(QStringLiteral("img"));
+			writer.writeAttribute(QStringLiteral("src"),
+					QString::fromUtf8(frame->getBasename()));
 			int numSounds = frame->soundCount();
 			if (numSounds > 0) {
-				xmlNodePtr sounds = xmlNewChild(node, NULL, BAD_CAST "sounds",
-						NULL);
+				writer.writeStartElement(QStringLiteral("sounds"));
 				for (int k = 0; k < numSounds; ++k) {
-					sound = frame->getSound(k);
-					filename = sound->getBasename();
-					node = xmlNewChild(sounds, NULL, BAD_CAST "audio", NULL);
-					xmlNewProp(node, BAD_CAST "src", BAD_CAST filename);
-					xmlNewProp(node, BAD_CAST "alt",
-							BAD_CAST frame->getSoundName(i));
+					const Sound* sound = frame->getSound(k);
+					writer.writeStartElement(QStringLiteral("audio"));
+					writer.writeAttribute(QStringLiteral("src"),
+							QString::fromUtf8(sound->getBasename()));
+					writer.writeAttribute(QStringLiteral("alt"),
+							QString::fromUtf8(sound->getName()));
+					writer.writeEndElement(); // audio
 				}
+				writer.writeEndElement(); // sounds
 			}
+			writer.writeEndElement(); // img
 		}
+		writer.writeEndElement(); // images
+		writer.writeEndElement(); // seq
 	}
+	writer.writeEndElement(); // scenes
+	writer.writeEndElement(); // smil
+	writer.writeEndDocument();
+
+	if (writer.hasError())
+		throw ProjectFileCreationException("QXmlStreamWriter", file.errorString());
+	file.close();
+	if (file.error() != QFileDevice::NoError)
+		throw ProjectFileCreationException("QFile::close", file.errorString());
 }
 
-void ProjectSerializer::getAttributes(xmlNodePtr node,
-		std::vector<Scene*>& sVect) {
-	xmlNodePtr currNode = NULL;
-	for (currNode = node; currNode; currNode = currNode->next) {
-		if (currNode->type == XML_ELEMENT_NODE) {
-			char *nodeName = (char*) currNode->name;
+void ProjectSerializer::getAttributes(const QDomNode& node,
+		std::vector<std::unique_ptr<Scene>>& sVect) {
+	for (QDomNode currNode = node; !currNode.isNull();
+			currNode = currNode.nextSibling()) {
+		const QDomElement element = currNode.toElement();
+		if (!element.isNull()) {
+			const QString nodeName = element.tagName();
 			// We either have a image node or a sound node
-			if (strcmp(nodeName, "img") == 0
-					|| strcmp(nodeName, "audio") == 0) {
-				char *filename = (char*) xmlGetProp(currNode, BAD_CAST "src");
-				if (filename != NULL) {
+			if (nodeName == QLatin1String("img")
+					|| nodeName == QLatin1String("audio")) {
+				if (!element.hasAttribute(QStringLiteral("src"))) {
+					// nothing to load
+				} else if (sVect.empty()) {
+					qCWarning(STOPMOTION_LOG, "Ignoring %s outside of any scene",
+							element.attribute(QStringLiteral("src")).toUtf8().constData());
+				} else {
+					const QByteArray filename =
+							element.attribute(QStringLiteral("src")).toUtf8();
+					WorkspaceFile wf(filename.constData());
+					// e.g. a truncated project file
+					if (!QFile::exists(QString::fromLocal8Bit(wf.path()))) {
+						throw ProjectFileReadException("openDat",
+								QStringLiteral("%1 is missing from the project")
+								.arg(QString::fromUtf8(filename)));
+					}
 					// The node is a image node
-					if (strcmp(nodeName, "img") == 0) {
-						WorkspaceFile wf(filename);
-						Frame *f = new Frame(wf);
-						Scene *s = sVect.back();
-						s->addSavedFrame(f);
+					if (nodeName == QLatin1String("img")) {
+						sVect.back()->addSavedFrame(std::make_unique<Frame>(wf));
 					}
 					// The node is a sound node
 					else {
-						Scene *s = sVect.back();
+						Scene *s = sVect.back().get();
 						int frameNum = s->getSize() - 1;
-						WorkspaceFile wf(filename);
 						int soundNum = s->soundCount(frameNum);
 						s->newSound(frameNum, wf);
-						char *soundName = (char*) xmlGetProp(currNode,
-								BAD_CAST "alt");
-						if (soundName != NULL) {
-							s->setSoundName(frameNum, soundNum, soundName);
-							xmlFree((xmlChar*) soundName);
+						if (element.hasAttribute(QStringLiteral("alt"))) {
+							s->setSoundName(frameNum, soundNum,
+									element.attribute(QStringLiteral("alt")).toStdString());
 						}
 					}
-					xmlFree((xmlChar*) filename);
 				}
 			}
 			// The node is a scene node
-			else if (strcmp((char*) currNode->name, "seq") == 0) {
-				Scene *s = new Scene();
-				sVect.push_back(s);
+			else if (nodeName == QLatin1String("seq")) {
+				sVect.push_back(std::make_unique<Scene>());
 			}
 		}
-		getAttributes(currNode->children, sVect);
-	}
-}
-
-void ProjectSerializer::saveDOMToFile(xmlDocPtr doc, const char* filename) {
-	int ret = xmlSaveFormatFile(filename, doc, 1);
-	if (ret == -1) {
-		throw ProjectFileCreationException("xmlSaveFormatFile", errno);
+		getAttributes(currNode.firstChild(), sVect);
 	}
 }
 
 const char* ProjectSerializer::getProjectFile() {
-	return projectFile;
+	return projectFile.empty() ? nullptr : projectFile.c_str();
 }
 
 void ProjectSerializer::resetProjectFile(const char* filename) {
-	char* copy = 0;
-	if (filename) {
-		size_t len = strlen(filename);
-		copy = new char[len + 1];
-		strncpy(copy, filename, len + 1);
-	}
-	delete[] projectFile;
-	projectFile = copy;
+	projectFile = filename ? filename : "";
 }
 
 void ProjectSerializer::resetProjectFile() {
-	resetProjectFile(0);
+	projectFile.clear();
 }

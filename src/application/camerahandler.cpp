@@ -1,22 +1,7 @@
-/***************************************************************************
- *   Copyright (C) 2005-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2005-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "camerahandler.h"
 
 #include <QTimer>
@@ -29,7 +14,7 @@
 #include "graphics/icons/cameraoff.xpm"
 #include "graphics/icons/cameraon.xpm"
 #include "src/domain/domainfacade.h"
-#include "src/foundation/logger.h"
+#include "stopmotion_debug.h"
 #include "src/foundation/preferencestool.h"
 #include "src/foundation/uiexception.h"
 #include "src/presentation/frontends/qtfrontend/frameview.h"
@@ -37,12 +22,12 @@
 
 CameraHandler::CameraHandler ( QObject *parent, QStatusBar *sb, 
 		ModelHandler* modelHandler, const char *name) 
-	: QObject(parent), statusBar(sb), cameraButton(0), timer(0),
+	: QObject(parent), statusBar(sb), cameraButton(nullptr), timer(nullptr),
 	  capturedFile(WorkspaceFile::capturedImage), isCameraOn(false),
-	  modelHandler(modelHandler), frameView(0) {
+	  modelHandler(modelHandler), frameView(nullptr) {
 	timer = new QTimer(this);
 	timer->setSingleShot(true);
-	QObject::connect( timer, SIGNAL(timeout()), this, SLOT(storeFrame()) );
+	QObject::connect( timer, &QTimer::timeout, this, &CameraHandler::storeFrame );
 	setObjectName(name);
 }
 
@@ -51,15 +36,16 @@ CameraHandler::~CameraHandler( ) {
 }
 
 
-void CameraHandler::setFrameView( FrameView * frameView )
+void CameraHandler::setFrameView( FrameView * view )
 {
-	this->frameView = frameView;
+	frameView = view;
+	connect(frameView, &FrameView::cameraFailed, this, &CameraHandler::cameraOff);
 }
 
 
-void CameraHandler::setCameraButton( QPushButton *cameraButton )
+void CameraHandler::setCameraButton( QPushButton *button )
 {
-	this->cameraButton = cameraButton;
+	cameraButton = button;
 }
 
 
@@ -78,7 +64,7 @@ void CameraHandler::cameraOn()
 	if (!isCameraOn) {
 		cameraOff();
 	} else {
-		emit cameraStateChanged(true);
+		Q_EMIT cameraStateChanged(true);
 	}
 	DomainFacade::getFacade()->getFrontend()->hideProgress();
 }
@@ -89,7 +75,7 @@ void CameraHandler::cameraOff()
 	cameraButton->setIcon( QPixmap(cameraon) );
 	frameView->off();
 	isCameraOn = false;
-	emit cameraStateChanged(false);
+	Q_EMIT cameraStateChanged(false);
 }
 
 
@@ -98,7 +84,7 @@ void CameraHandler::toggleCamera()
 	if(isCameraOn) {
 		cameraOff();
 	} else {
-		Logger::get().logDebug("Playing video from webcam");
+		qCDebug(STOPMOTION_LOG, "Playing video from webcam");
 		cameraOn();
 	}
 }
@@ -106,19 +92,26 @@ void CameraHandler::toggleCamera()
 
 void CameraHandler::captureFrame()
 {
-	Logger::get().logDebug("Capturing image from webcam");
+	qCDebug(STOPMOTION_LOG, "Capturing image from webcam");
 	timer->start(60);
 }
 
 
 void CameraHandler::storeFrame()
 {
+	// the camera may have been turned off meanwhile
+	if (!isCameraOn)
+		return;
+	if (!frameView->storeCameraImage()) {
+		timer->start(60);
+		return;
+	}
 	QImage i;
 	const char* path = capturedFile.path();
-	i.load(path);
+	i.load(QString::fromLocal8Bit(path));
 	if ( !i.isNull() ) {
-		modelHandler->addFrame(path);
-		emit capturedFrame();
+		modelHandler->addFrame(QString::fromLocal8Bit(path));
+		Q_EMIT capturedFrame();
 	} else {
 		timer->start(60);
 	}
@@ -128,7 +121,7 @@ void CameraHandler::storeFrame()
 void CameraHandler::switchToVideoView()
 {
 	cameraButton->setEnabled(true);
-	emit cameraStateChanged(true);
+	Q_EMIT cameraStateChanged(true);
 	DomainFacade::getFacade()->getFrontend()->hideProgress();
 }
 

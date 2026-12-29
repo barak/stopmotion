@@ -1,35 +1,20 @@
-/***************************************************************************
- *   Copyright (C) 2013-2017 by Linuxstopmotion contributors;              *
- *   see the AUTHORS file for details.                                     *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- *   This program is distributed in the hope that it will be useful,       *
- *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
- *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
- *   GNU General Public License for more details.                          *
- *                                                                         *
- *   You should have received a copy of the GNU General Public License     *
- *   along with this program; if not, write to the                         *
- *   Free Software Foundation, Inc.,                                       *
- *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
- ***************************************************************************/
+/*
+ * SPDX-FileCopyrightText: 2013-2017 Linuxstopmotion contributors; see the AUTHORS file for details
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "texecutor.h"
 
 #include <QTest>
 
-#include <string.h>
+#include <cstring>
 #include <memory>
 #include <limits>
-#include <stdint.h>
+#include <cstdint>
 #include <cstdlib>
-#include <stdio.h>
+#include <cstdio>
 #include <sstream>
 #include <exception>
-#include <assert.h>
+#include <cassert>
 #include <utility>
 
 #include "src/domain/undo/executor.h"
@@ -49,9 +34,9 @@ static const int32_t no_num = std::numeric_limits<int32_t>::min();
 class TestException : public std::exception {
 	const char* msg;
 public:
-	TestException(const char* message) : msg(message) {
+	explicit TestException(const char* message) : msg(message) {
 	}
-	const char* what() const throw() {
+	const char* what() const noexcept override {
 		return msg;
 	}
 };
@@ -62,7 +47,7 @@ public:
  */
 class EmptyTestCommandFactory : public CommandFactory {
 	std::string name;
-	typedef TestCommandFactory::output_t output_t;
+	using output_t = TestCommandFactory::output_t;
 	output_t& output;
 public:
 	EmptyTestCommandFactory(const char* nameForCommand,
@@ -80,11 +65,13 @@ public:
 				: name(commandName), output(out),
 				  s1(""), i1(no_num), i2(no_num) {
 		}
-		Command* execute() {
+		Command* execute() override {
 			std::stringstream ss;
 			ss << name << ",i:" << i1 << ",s:" << s1 << ",i:" << i2;
 			output.push_back(ss.str());
-			return createNullCommand();
+			Command* inverse = createNullCommand();
+			delete this;
+			return inverse;
 		}
 		bool operator==(const EtCommand& other) const {
 			return name == other.name
@@ -96,17 +83,14 @@ public:
 			return !(*this == other);
 		}
 	};
-	~EmptyTestCommandFactory() {
+	~EmptyTestCommandFactory() override {
 	}
-	Command* create(Parameters& ps, ErrorHandler&) {
+	Command* create(Parameters& ps, ErrorHandler&) override {
 		EtCommand* e = new EtCommand(name, output);
 		e->i1 = ps.getInteger(-RAND_MAX/2, RAND_MAX/2);
-		ps.getString(e->s1, 0);
+		ps.getString(e->s1, nullptr);
 		e->i2 = ps.getInteger(-RAND_MAX/2, RAND_MAX/2);
 		return e;
-	}
-	void Fail(const char* s) {
-		QFAIL(s);
 	}
 };
 
@@ -124,7 +108,7 @@ class CloneLogger : public CommandLogger {
 	class AlreadyIn {
 		bool& r;
 	public:
-		AlreadyIn(bool& a) : r(a) {
+		explicit AlreadyIn(bool& a) : r(a) {
 			r = true;
 		}
 		~AlreadyIn() {
@@ -132,18 +116,18 @@ class CloneLogger : public CommandLogger {
 		}
 	};
 public:
-	CloneLogger() : ex(0), alreadyIn(false) {
+	CloneLogger() : ex(nullptr), alreadyIn(false) {
 	}
-	~CloneLogger() {
+	~CloneLogger() override {
 	}
 	/** @param e Ownership is not passed. */
 	void SetExecutor(Executor* e) {
 		ex = e;
 	}
-	void writePendingCommand(const char* lineToLog) {
+	void writePendingCommand(const char* lineToLog) override {
 		command = lineToLog;
 	}
-	void commit() {
+	void commit() override {
 		if (!alreadyIn) {
 			// Make sure we don't recursively call ourselves
 			AlreadyIn a(alreadyIn);
@@ -154,20 +138,20 @@ public:
 			}
 		}
 	}
-	void writePendingUndo() {
+	void writePendingUndo() override {
 		assert(false);
 	}
-	void writePendingRedo() {
+	void writePendingRedo() override {
 		assert(false);
 	}
-	void flush() {
+	void flush() override {
 		// For the tests we will assume that commit() never fails, so we do not
 		// need an implementation here.
 	}
 };
 
 TestCommandFactory::TestCommandFactory()
-		: ce(0), cl(0), str(0), strNext(0), strAllocLen(0) {
+		: ce(nullptr), cl(nullptr), str(nullptr), strNext(nullptr), strAllocLen(0) {
 	cl = new CloneLogger();
 	ce = makeExecutor();
 	ce->setCommandLogger(cl);
@@ -182,6 +166,7 @@ TestCommandFactory::TestCommandFactory()
 
 TestCommandFactory::~TestCommandFactory() {
 	delete ce;
+	delete cl;
 	delete[] str;
 }
 
@@ -189,7 +174,8 @@ void TestCommandFactory::AddCharToRandomString(char c) {
 	if (strNext == str + strAllocLen) {
 		int32_t newLen = strAllocLen == 0? 64 : strAllocLen * 2;
 		char* newStr = new char[newLen];
-		strncpy(newStr, str, strAllocLen);
+		if (strAllocLen != 0)
+			strncpy(newStr, str, strAllocLen);
 		delete[] str;
 		strNext = newStr + (strNext - str);
 		str = newStr;
@@ -223,7 +209,7 @@ const char* TestCommandFactory::RandomString() {
 void TestCommandFactory::emptyCommandReplayerThrows() {
 	try {
 		ce->execute("fakeCommand");
-	} catch (UnknownCommandException& e) {
+	} catch (const UnknownCommandException& e) {
 		return;
 	}
 	QFAIL("Empty CommandReplayer did not throw "
@@ -233,8 +219,8 @@ void TestCommandFactory::emptyCommandReplayerThrows() {
 void TestCommandFactory::canParseFromLog() {
 	executionOutput.clear();
 	ce->executeFromLog("et -5 \"hello world!\" 412345!", *ErrorHandler::getThrower());
-	QCOMPARE(executionOutput.begin()->c_str(),
-			"et,i:-5,s:hello world!,i:412345");
+	const output_t expected{"et,i:-5,s:hello world!,i:412345"};
+	QCOMPARE(executionOutput, expected);
 }
 
 int32_t randomInt() {
@@ -275,11 +261,11 @@ public:
 		AddChar(std::string& model, int32_t character, int32_t position)
 			: m(&model), c(character), p(position) {
 		}
-		Command* execute();
+		Command* execute() override;
 	};
-	AddCharFactory(std::string* m) : model(m) {
+	explicit AddCharFactory(std::string* m) : model(m) {
 	}
-	Command* create(Parameters& ps, ErrorHandler&) {
+	Command* create(Parameters& ps, ErrorHandler&) override {
 		int32_t i = ps.getInteger(0, sizeof(alphanumeric) - 1);
 		int32_t character = alphanumeric[i];
 		int32_t position = ps.getInteger(0, model->length());
@@ -297,14 +283,14 @@ public:
 		DelChar(std::string& model, int32_t position)
 			: m(&model), p(position) {
 		}
-		Command* execute();
+		Command* execute() override;
 	};
-	DelCharFactory(std::string* m) : model(m) {
+	explicit DelCharFactory(std::string* m) : model(m) {
 	}
-	Command* create(Parameters& ps, ErrorHandler&) {
+	Command* create(Parameters& ps, ErrorHandler&) override {
 		int32_t len = model->length();
 		if (len == 0)
-			return 0;
+			return nullptr;
 		int32_t position = ps.getInteger(0, len - 1);
 		return new DelChar(*model, position);
 	}
@@ -337,19 +323,19 @@ class StringModelTestHelper : public ModelTestHelper {
 	// not owned
 	std::string* s;
 public:
-	StringModelTestHelper(std::string& model) : s(&model) {
+	explicit StringModelTestHelper(std::string& model) : s(&model) {
 	}
-	~StringModelTestHelper() {
+	~StringModelTestHelper() override {
 	}
-	void resetModel(Executor&) {
+	void resetModel(Executor&) override {
 		s->clear();
 	}
-	Hash hashModel(const Executor&) {
+	Hash hashModel(const Executor&) override {
 		Hash h;
 		h.add(s->c_str());
 		return h;
 	}
-	void dumpModel(std::string& out, const Executor&) {
+	void dumpModel(std::string& out, const Executor&) override {
 		out = *s;
 	}
 };
@@ -359,12 +345,10 @@ class AddDelTestBed {
 	char lineBuffer[lineBufferSize];
 	std::string finalString;
 	std::string originalString;
-	std::string expected;
 	std::unique_ptr<CommandFactory> af;
 	std::unique_ptr<CommandFactory> df;
 	std::unique_ptr<FileCommandLogger> logger;
 	std::unique_ptr<Executor> ex;
-	FILE* logFile;
 	StringModelTestHelper helper;
 public:
 	AddDelTestBed() :
@@ -372,7 +356,6 @@ public:
 			df(new DelCharFactory(&finalString)),
 			logger(new FileCommandLogger),
 			ex(makeExecutor()),
-			logFile(0),
 			helper(finalString) {
 		ex->setCommandLogger(logger->getLogger());
 		ex->addCommand("add", std::move(af), true);
@@ -382,9 +365,8 @@ public:
 	void init(const char* initialString) {
 		finalString = initialString;
 		originalString = finalString;
-		logFile = tmpfile();
-		// ownership of logFile is passed here
-		logger->setLogFile(logFile);
+		// ownership of the file is passed here
+		logger->setLogFile(tmpfile());
 		ex->clearHistory();
 	}
 	void testUndo() {
@@ -392,19 +374,30 @@ public:
 	}
 };
 
+// a test slot cannot be static
+// cppcheck-suppress functionStatic
 void TestCommandFactory::testUndo() {
 	AddDelTestBed test;
 	test.testUndo();
 }
 
 void TestCommandFactory::replayIsRobust() {
-	loadOomTestUtil();
-	setMallocsUntilFailure(0);
-	QVERIFY2(0 == malloc(1), "SetMallocsUntilFailure(0) not working");
+	QVERIFY(loadOomTestUtil());
+	if (!mallocFailuresWork()) {
+		QSKIP("Memory allocation failures cannot be injected, "
+				"e.g. with AddressSanitizer or Valgrind");
+	}
+	// Call malloc through a volatile pointer, otherwise the compiler may
+	// optimize the allocations away. Cancel the failures before checking,
+	// as reporting a failed check allocates memory.
+	void* (*volatile mallocFn)(size_t) = malloc;
 	setMallocsUntilFailure(1);
-	void* shouldSucceed = malloc(1);
+	void* shouldSucceed = mallocFn(1);
+	void* shouldFail = mallocFn(1);
+	cancelAnyMallocFailure();
+	free(shouldSucceed);
+	free(shouldFail);
 	QVERIFY2(shouldSucceed,
 			"SetMallocsUntilFailure not allowing mallocs at all");
-	free(shouldSucceed);
-	QVERIFY2(0 == malloc(1), "SetMallocsUntilFailure(1) not working");
+	QVERIFY2(nullptr == shouldFail, "SetMallocsUntilFailure(1) not working");
 }
