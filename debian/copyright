@@ -1,5 +1,5 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: linuxstopmotion
+Upstream-Name: stopmotion
 Source:
     Earliest sources downloaded from
      http://developer.skolelinux.no/info/studentgrupper/2005-hig-stopmotion
@@ -8,23 +8,85 @@ Source:
 
 Files: *
 Copyright:
-    2005-2016, Bjoern Erik Nilsen & Fredrik Berg Kjoelstad
-    2005-2018, see list of Contributors in ../AUTHORS
+    2005-2016, Bjoern Erik Nilsen <bjoern.nilsen@bjoernen.com>
+    2005-2016, Fredrik Berg Kjoelstad <fredrikbk@hotmail.com>
+    2005-2026, Linuxstopmotion contributors, see list of Contributors in AUTHORS
 License: GPL-2+
 
 Files: translations/*
 Copyright:
-    2005-2018, see list of Translators in ../AUTHORS
+    2005-2018, see list of Translators in AUTHORS
 License: GPL-2+
 
-Files: debian/*
+Files: poqm/*
 Copyright:
-    2005-2018, Bjoern Erik Nilsen <bjoern.nilsen@hig.no> and Barak A. Pearlmutter <bap@debian.org>
+    2021, Burkhard Lück <lueck@hube-lueck.de>
+    2021, 2025-2026, Eloy Cuadra <ecuadra@eloihr.net>
+    2021, Free Software Foundation, Inc.
+    2021, 2024, 2026, Freek de Kruijf <freekdekruijf@kde.nl>
+    2021, 2025, Iñigo Salvador Azurmendi <xalba@ni.eus>
+    2021, Jorge Santiago <jsantiago12tone@gmail.com>
+    2021, Luiz Fernando Ranghetti <elchevive@opensuse.org>
+    2021, Matjaž Jeran <matjaz.jeran@amis.net>
+    2021, 2026, Paolo Zamponi <feus73@gmail.com>
+    2021, Roman Paholík <wizzardsk@gmail.com>
+    2021, Stefan Asserhäll <stefan.asserhall@gmail.com>
+    2021, Steve Allewell <steve.allewell@gmail.com>
+    2021, Vit Pelcak <vit@pelcak.org>
+    2021, Volkan Gezer <volkangezer@gmail.com>
+    2021, 2023-2024, 2026, Xavier Besnard <xavier.besnard@kde.org>
+    2021, 2026, Yuri Chornoivan <yurchor@ukr.net>
+    2021, Łukasz Wojniłowicz <lukasz.wojnilowicz@gmail.com>
+    2022-2024, 2026, Emir SARI <emir_sari@icloud.com>
+    2023, Oliver Kellogg <okellogg@users.sourceforge.net>
+    2023, 2026, Tommi Nieminen <translator@legisign.org>
+    2023, Vincenzo Reale <smart2128vr@gmail.com>
+    2024, Adrián Chaves (Gallaecio)
+    2024, 2025, Kisaragi Hiu <mail@kisaragi-hiu.com>
+    2024-2026, Yaron Shahrabani <sh.yaron@gmail.com>
+    2024-2026, Zayed Al-Saidi <zayed.alsaidi@gmail.com>
+    2024, kali <skkalwar999@gmail.com>
+    2025, KDE euskaratzeko proiektuaren arduraduna <xalba@ni.eus>
+    2025, 2026, giovanni <g.sora@tiscali.it>
+    2026, Alexander Yavorsky <kekcuha@gmail.com>
+    2026, Libor Filipek <libor.filipek@gmail.com>
+    2026, Marcus Gama <marcus.gama@kde.org>
+    2026, Shinjo Park <kde@peremen.name>
 License: GPL-2+
+Comment:
+ Translations synced from KDE's translation system. Those files which
+ state a license are distributed under the same license as the
+ stopmotion package, except for the Catalan ones, see below.
+
+Files: poqm/ca/* poqm/ca@valencia/*
+Copyright:
+    2021-2026, This_file_is_part_of_KDE
+    2021, 2024, 2026, Josep M. Ferrer <txemaq@gmail.com>
+    2023, Antoni Bella Pérez <antonibella5@yahoo.com>
+License: LGPL-2.1+3+KDEeV
+
+Files: .gitignore .gitlab-ci.yml .kde-ci.yml REUSE.toml
+Copyright: None
+License: CC0-1.0
+
+Files: org.kde.stopmotion.metainfo.xml
+Copyright:
+    2026, Linuxstopmotion contributors, see list of Contributors in AUTHORS
+License: CC0-1.0
 
 Files: graphics/stopmotion_logo.xpm
 Copyright:
     2008, Gorazd Bizjak <gorazd@zapstudio.net>
+License: GPL-2+
+
+Files: logo.png graphics/stopmotion.png graphics/stopmotion.svg
+Copyright: Gorazd Bizjak <gorazd@zapstudio.net>
+License: GPL-2+
+
+Files: debian/*
+Copyright:
+    2005-2008, Bjoern Erik Nilsen <bjoern.nilsen@bjoernen.com>
+    2012-2026, Barak A. Pearlmutter <bap@debian.org>
 License: GPL-2+
 
 License: GPL-2+
@@ -39,8 +101,25 @@ License: GPL-2+
  GNU General Public License for more details.
  .
  You should have received a copy of the GNU General Public License
- along with this package; if not, write to the Free Software
- Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301 USA
+ along with this package.  If not, see <https://www.gnu.org/licenses/>.
  .
  On Debian systems, the complete text of the GNU General
  Public License version 2 can be found in "/usr/share/common-licenses/GPL-2".
+
+License: LGPL-2.1+3+KDEeV
+ This file is distributed under the license LGPL version 2.1 or
+ version 3 or later versions approved by the membership of KDE e.V.
+ .
+ On Debian systems, the complete texts of the GNU Lesser General Public
+ License versions 2.1 and 3 can be found in
+ "/usr/share/common-licenses/LGPL-2.1" and
+ "/usr/share/common-licenses/LGPL-3".
+
+License: CC0-1.0
+ To the extent possible under law, the author(s) have dedicated all
+ copyright and related and neighboring rights to this software to the
+ public domain worldwide. This software is distributed without any
+ warranty.
+ .
+ On Debian systems, the complete text of the CC0 1.0 Universal license
+ can be found in "/usr/share/common-licenses/CC0-1.0".
