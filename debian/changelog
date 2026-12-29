@@ -1,4 +1,4 @@
-stopmotion (0.10.0-1) UNRELEASED; urgency=medium
+stopmotion (0.10.0-1) unstable; urgency=medium
 
   * new upstream release
     - fixes the tests with GCC 15, so stop ignoring test failures
@@ -12,8 +12,11 @@ stopmotion (0.10.0-1) UNRELEASED; urgency=medium
   * activate debhelper single-binary addon explicitly
   * demote vgrabbj, dvgrab, and uvccapture from Recommends to Suggests, as
     cameras are now accessed using Qt Multimedia by default
+  * demote procps to Suggests, as it is only used to stop vgrabbj and dvgrab
+  * new patch warn-missing-stop-command.patch: warn if the command to stop
+    the grabber is not available, e.g., because procps is not installed
 
- -- Barak A. Pearlmutter <bap@debian.org>  Tue, 29 Dec 2026 15:56:58 +0000
+ -- Barak A. Pearlmutter <bap@debian.org>  Tue, 29 Dec 2026 16:09:13 +0000
 
 stopmotion (0.9.0-4) unstable; urgency=medium
 
