@@ -1,10 +1,8 @@
-version=4
+Version: 5
 
-opts="mode=git" \
- https://invent.kde.org/multimedia/stopmotion.git \
- refs/tags/v?([\d\.]+) debian uupdate
-
-## Would use
-##   refs/tags/v?@ANY_VERSION@
-## but that matches things like 0.8.6-RC1.
-
+Mode: git
+Source: https://invent.kde.org/multimedia/stopmotion.git
+# Would use
+#   refs/tags/v?@ANY_VERSION@
+# but that matches things like 0.8.6-RC1.
+Matching-Pattern: refs/tags/v?([\d\.]+)
