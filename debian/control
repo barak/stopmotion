@@ -4,15 +4,18 @@ Maintainer: Barak A. Pearlmutter <bap@debian.org>
 Uploaders: Mahyuddin Susanto <udienz@ubuntu.com>,
 	   Bjoern Erik Nilsen <bjoern.nilsen@bjoernen.com>
 Build-Depends: debhelper-compat (= 14),
-	cmake,
+	dh-sequence-single-binary,
+	cmake (>= 3.31),
 	pkgconf,
-	qt6-base-dev,
-	qt6-tools-dev,
-	qt6-multimedia-dev,
-	libarchive-dev,
-	libvorbis-dev,
-	libxkbcommon-dev,
-	libxml2-dev
+	extra-cmake-modules (>= 6.13),
+	qt6-base-dev (>= 6.8),
+	qt6-tools-dev (>= 6.8),
+	qt6-l10n-tools (>= 6.8),
+	qt6-multimedia-dev (>= 6.8),
+	libkf6archive-dev (>= 6.13),
+	libkf6widgetsaddons-dev (>= 6.13),
+	libgphoto2-dev (>= 2.5),
+	libvorbis-dev
 Standards-Version: 4.7.4
 Homepage: https://invent.kde.org/multimedia/stopmotion
 Vcs-Git: https://salsa.debian.org/debian/stopmotion.git
@@ -20,8 +23,8 @@ Vcs-Browser: https://salsa.debian.org/debian/stopmotion
 
 Package: stopmotion
 Architecture: any
-Recommends: vgrabbj, dvgrab, ffmpeg, uvccapture, procps
-Suggests: gimp
+Recommends: ffmpeg, procps
+Suggests: gimp, vgrabbj, dvgrab, uvccapture
 Description: create stop-motion animations
  Create stop-motion animations with images grabbed from a video
  device, or from image files, or from still images extracted from
