@@ -12,11 +12,9 @@ same effect while keeping the patch in one place.
  src/technical/util.cpp | 11 +++++++++++
  1 file changed, 11 insertions(+)
 
-diff --git a/src/technical/util.cpp b/src/technical/util.cpp
-index b977a5f..e44ed11 100644
 --- a/src/technical/util.cpp
 +++ b/src/technical/util.cpp
-@@ -36,6 +36,17 @@
+@@ -21,6 +21,17 @@
  #include <linux/videodev2.h>
  #include <new>
  
