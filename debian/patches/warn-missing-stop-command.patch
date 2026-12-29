@@ -1,0 +1,54 @@
+From: "Barak A. Pearlmutter" <bap@debian.org>
+Date: Tue, 29 Dec 2026 16:09:12 +0000
+Subject: warn if the command to stop the grabber is not available
+
+The default commands to stop the vgrabbj and dvgrab daemons use kill and
+pidof, which are in the package procps. If these are missing the stop
+command was silently ignored, and the grabber kept running after the
+camera was turned off. Warn when the camera is turned on.
+---
+--- a/src/presentation/frontends/qtfrontend/frameview.cpp
++++ b/src/presentation/frontends/qtfrontend/frameview.cpp
+@@ -291,11 +291,21 @@
+ 		}
+ 	}
+ 
+-	grabber->setStopCommand(stopDaemon.get());
++	const bool canStop = grabber->setStopCommand(stopDaemon.get());
+ 
+ 	if (!isCameraReady) {
+ 		return false;
+ 	}
++	if (isProcess && !canStop) {
++		DomainFacade::getFacade()->getFrontend()->hideProgress();
++		KMessageBox::error(this, tr(
++				"The command to stop the grabber cannot be run, so the grabber\n"
++				"will keep running after the camera is turned off:\n"
++				"%1\n"
++				"Please check that the programs it uses are installed. The programs\n"
++				"kill and pidof are usually in the package procps.")
++				.arg(QString::fromUtf8(stopDaemon.get())), tr("Warning"));
++	}
+ 	initCompleted();
+ 	isPlayingVideo = true;
+ 
+--- a/src/technical/grabber/commandlinegrabber.cpp
++++ b/src/technical/grabber/commandlinegrabber.cpp
+@@ -90,8 +90,16 @@
+ 
+ 
+ bool CommandLineGrabber::setStopCommand(const char *command) {
++	// This happens if the user doesn't use a stop command
++	if ( strcmp(command, "") == 0) {
++		return true;
++	}
+ 	stopProcess = parseCommand(command);
+-	return true;
++	if (stopProcess.empty()) {
++		return false;
++	}
++	// the default stop commands also need pidof
++	return !strstr(command, "$(pidof ") || Util::checkCommand(nullptr, "pidof");
+ }
+ 
+ 

@@ -1,1 +1,2 @@
 nftw-musl.patch
+warn-missing-stop-command.patch
