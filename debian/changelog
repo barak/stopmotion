@@ -1,3 +1,20 @@
+stopmotion (0.10.0-1) UNRELEASED; urgency=medium
+
+  * new upstream release
+    - fixes the tests with GCC 15, so stop ignoring test failures
+  * update build dependencies: add extra-cmake-modules, KArchive,
+    KWidgetsAddons, libgphoto2, and qt6-l10n-tools; drop libarchive,
+    libxml2, and libxkbcommon; add minimum versions
+  * build without tests on nocheck, rather than on nodebug
+  * refresh nftw-musl.patch
+  * update debian/copyright
+  * convert debian/watch to version 5
+  * activate debhelper single-binary addon explicitly
+  * demote vgrabbj, dvgrab, and uvccapture from Recommends to Suggests, as
+    cameras are now accessed using Qt Multimedia by default
+
+ -- Barak A. Pearlmutter <bap@debian.org>  Tue, 29 Dec 2026 15:56:58 +0000
+
 stopmotion (0.9.0-4) unstable; urgency=medium
 
   * bump policy version 4.7.4
